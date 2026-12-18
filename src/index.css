@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --forest-green: #173D32;
+    --forest-deep: #102B23;
+    --burgundy-red: #8B2838;
+    --warm-cream: #F8F0DF;
+    --parchment: #FCF8EF;
+    --champagne-gold: #D5B56E;
+    --snow-white: #FFFFFF;
+    --pine-muted: #49635A;
+  }
+
+  html {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    background-color: #F8F0DF;
+    color: #173D32;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: #F8F0DF;
+    background-image:
+      radial-gradient(circle at 15% 12%, rgba(213, 181, 110, 0.14) 0%, transparent 42%),
+      radial-gradient(circle at 86% 18%, rgba(139, 40, 56, 0.06) 0%, transparent 38%),
+      radial-gradient(circle at 50% 95%, rgba(23, 61, 50, 0.05) 0%, transparent 48%);
+    color: #173D32;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-serif-editorial {
+    font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  }
+}
+
+.font-serif-editorial {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+}
+
+.font-sans-body {
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.paper-card {
+  background-color: #FCF8EF;
+  border: 1px solid rgba(23, 61, 50, 0.11);
+  box-shadow: 0 10px 30px -16px rgba(23, 61, 50, 0.14);
+}
+
+.fairy-glow {
+  box-shadow:
+    0 0 0 1px rgba(213, 181, 110, 0.35),
+    0 18px 42px -20px rgba(213, 181, 110, 0.45);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Lined cream stationery for opened Love Notes */
+.stationery-lined {
+  background-color: #FFFDF7;
+  background-image:
+    linear-gradient(to right, rgba(139, 40, 56, 0.14) 0px, rgba(139, 40, 56, 0.14) 1px, transparent 1px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 35px,
+      rgba(213, 181, 110, 0.28) 35px,
+      rgba(213, 181, 110, 0.28) 36px
+    );
+  background-position: 28px 0, 0 10px;
+  background-repeat: no-repeat, repeat;
+}
+
+/* Editorial bookbinding center crease for open Christmas wishbook spread */
+.book-spine-shadow {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(23, 61, 50, 0.06) 44%,
+    rgba(23, 61, 50, 0.16) 50%,
+    rgba(23, 61, 50, 0.05) 56%,
+    transparent 100%
+  );
+}
+
+/* Gentle fairy-light twinkle (opacity only, compositor-friendly) */
+@keyframes fairy-twinkle {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.fairy-bulb {
+  animation-name: fairy-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* Subtle lightweight CSS snowfall overlay */
+@keyframes snowfall-drift {
+  0% {
+    transform: translate3d(0, -8vh, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--flake-opacity, 0.45);
+  }
+  88% {
+    opacity: var(--flake-opacity, 0.45);
+  }
+  100% {
+    transform: translate3d(var(--flake-sway, 18px), 108vh, 0);
+    opacity: 0;
+  }
+}
+
+.snowflake {
+  position: absolute;
+  top: -4vh;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.25) 75%, transparent 100%);
+  will-change: transform, opacity;
+  animation-name: snowfall-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake {
+    animation: none;
+    display: none;
+  }
+  .fairy-bulb {
+    animation: none;
+    opacity: 0.9;
+  }
+}

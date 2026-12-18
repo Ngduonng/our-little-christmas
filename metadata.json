@@ -1,0 +1,8 @@
+{
+  "name": "Our Little Christmas Wishbook",
+  "description": "Two hearts, one little book of wishes — a private romantic Christmas scrapbook for wishlists, shared dreams, secret gifts, love notes, and memories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public partner profile within a couple space (no sensitive PII stored).",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
+        "partnerLabel": { "type": "string", "enum": ["Him", "Her"] },
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "nickname", "avatarUrl", "partnerLabel", "coupleId", "createdAt", "updatedAt"]
+    },
+    "Couple": {
+      "title": "Couple",
+      "description": "Private 1-to-2 member couple space.",
+      "type": "object",
+      "properties": {
+        "memberIds": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "lastUsedInviteCode": { "type": "string", "maxLength": 10 },
+        "activeInviteCode": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberIds", "createdBy", "lastUsedInviteCode", "activeInviteCode", "createdAt", "updatedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "One-time 10-character invitation code expiring in 7 days.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "used": { "type": "boolean" },
+        "usedBy": { "type": "string", "maxLength": 128 },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "expiresAt", "used", "usedBy", "usedAt", "createdAt"]
+    },
+    "Wish": {
+      "title": "Wish",
+      "description": "Personal Christmas wish item owned by one partner and readable by both.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "productUrl": { "type": "string", "maxLength": 1000 },
+        "estimatedPrice": { "type": "number" },
+        "category": {
+          "type": "string",
+          "enum": ["Fashion", "Beauty", "Technology", "Accessories", "Books", "Travel", "Food & Drinks", "Experiences", "Other"]
+        },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "ownerId", "name", "description", "imageUrl", "productUrl", "estimatedPrice", "category", "priority", "createdAt", "updatedAt"]
+    },
+    "SecretGift": {
+      "title": "SecretGift",
+      "description": "Strictly private secret Christmas gift preparation plan stored under users/{uid}/secretGifts.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "wishId": { "type": "string", "maxLength": 128 },
+        "wishSnapshot": { "type": "object" },
+        "personalNote": { "type": "string", "maxLength": 1200 },
+        "plannedBudget": { "type": "number" },
+        "status": { "type": "string", "enum": ["Planning", "Preparing", "Ready", "Gifted"] },
+        "expectedGiftDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "wishId", "wishSnapshot", "personalNote", "plannedBudget", "status", "expectedGiftDate", "createdAt", "updatedAt"]
+    },
+    "SharedDream": {
+      "title": "SharedDream",
+      "description": "Collaborative couple dream with optional target date and completion tracking.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "targetDate": { "type": "string", "maxLength": 20 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "status": { "type": "string", "enum": ["Wishlist", "Planned", "Completed"] },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "title", "description", "imageUrl", "targetDate", "priority", "status", "completedAt", "createdAt", "updatedAt"]
+    },
+    "LoveNote": {
+      "title": "LoveNote",
+      "description": "Time-locked romantic letter between the two partners.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "unlockAt": { "type": "string", "format": "date-time" },
+        "isRead": { "type": "boolean" },
+        "readAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "senderId", "recipientId", "title", "content", "unlockAt", "isRead", "readAt", "createdAt", "updatedAt"]
+    },
+    "LoveNoteEnvelope": {
+      "title": "LoveNoteEnvelope",
+      "description": "Public envelope metadata (no letter content) allowing sealed countdown cards without exposing time-locked content.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "unlockAt": { "type": "string", "format": "date-time" },
+        "isRead": { "type": "boolean" },
+        "readAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "senderId", "recipientId", "title", "unlockAt", "isRead", "readAt", "createdAt", "updatedAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Shared Polaroid memory entry with photo URL, caption, and memory date.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "caption": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "memoryDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "imageUrl", "caption", "memoryDate", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Partner profile documents readable by self and couple partner."
+    },
+    "/users/{uid}/secretGifts/{giftId}": {
+      "schema": { "$ref": "#/entities/SecretGift" },
+      "description": "Strictly private secret Christmas gift plans accessible only by uid."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/Couple" },
+      "description": "Private 1-to-2 member couple space."
+    },
+    "/invitations/{code}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "One-time invite codes (get only, never list)."
+    },
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/Wish" },
+      "description": "Personal wishlists readable by couple members and writable only by ownerId."
+    },
+    "/sharedDreams/{dreamId}": {
+      "schema": { "$ref": "#/entities/SharedDream" },
+      "description": "Collaborative couple dreams."
+    },
+    "/loveNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/LoveNote" },
+      "description": "Time-locked romantic letters between the two partners."
+    },
+    "/loveNoteEnvelopes/{noteId}": {
+      "schema": { "$ref": "#/entities/LoveNoteEnvelope" },
+      "description": "Envelope headers (no content) for sealed countdowns and unread counts."
+    },
+    "/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/Memory" },
+      "description": "Shared Polaroid memory gallery."
+    }
+  }
+}
