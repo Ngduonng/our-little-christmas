@@ -172,3 +172,5 @@
 
 .seasonal-static,.seasonal-static * { animation:none!important; transition:none!important; }
 .seasonal-static .love-letter-envelope { display:none; }
+
+.seasonal-page-hidden .seasonal-twinkle-lights span,.seasonal-page-hidden .christmas-tree-scene,.seasonal-page-hidden .tree-star,.seasonal-page-hidden .tree-star-glow,.seasonal-page-hidden .christmas-gift-sparkles i { animation-play-state:paused!important; }

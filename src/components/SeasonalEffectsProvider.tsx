@@ -17,6 +17,15 @@ export const SeasonalEffectsProvider: React.FC<{ children: React.ReactNode }> = 
     } catch { return DEFAULTS; }
   });
   useEffect(() => {
+    const syncVisibility = () => document.documentElement.classList.toggle('seasonal-page-hidden', document.hidden);
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      document.documentElement.classList.remove('seasonal-page-hidden');
+    };
+  }, []);
+  useEffect(() => {
     try { localStorage.setItem('our-little-christmas:effects', JSON.stringify(settings)); } catch { /* Storage can be unavailable in private browsing. */ }
   }, [settings]);
   const value = useMemo(() => ({ settings, update: (patch: Partial<SeasonalSettings>) => setSettings((current) => ({ ...current, ...patch })) }), [settings]);
