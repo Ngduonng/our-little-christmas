@@ -1,0 +1,36 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isCoupleMember(coupleId) {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/couples/$(coupleId))
+        && request.auth.uid in firestore.get(/databases/(default)/documents/couples/$(coupleId)).data.memberIds;
+    }
+
+    function isValidImageUpload() {
+      return request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+    }
+
+    match /couples/{coupleId}/images/shared/{uploaderId}/{fileName} {
+      allow read: if isCoupleMember(coupleId);
+      allow create, update: if isCoupleMember(coupleId)
+        && request.auth.uid == uploaderId
+        && isValidImageUpload();
+      allow delete: if isCoupleMember(coupleId) && request.auth.uid == uploaderId;
+    }
+
+    match /couples/{coupleId}/images/private/{uploaderId}/{fileName} {
+      allow read: if isCoupleMember(coupleId) && request.auth.uid == uploaderId;
+      allow create, update: if isCoupleMember(coupleId)
+        && request.auth.uid == uploaderId
+        && isValidImageUpload();
+      allow delete: if isCoupleMember(coupleId) && request.auth.uid == uploaderId;
+    }
+  }
+}

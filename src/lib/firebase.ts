@@ -1,5 +1,6 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import {
   doc,
   getDocFromServer,
@@ -27,11 +28,13 @@ const configuredDatabaseId =
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
+let storageInstance: FirebaseStorage | null = null;
 
 if (firebaseEnvStatus.isConfigured && firebaseEnvStatus.config) {
   appInstance =
     getApps().length > 0 ? getApps()[0] : initializeApp(firebaseEnvStatus.config);
   authInstance = getAuth(appInstance);
+  storageInstance = getStorage(appInstance);
   try {
     dbInstance = configuredDatabaseId
       ? initializeFirestore(
@@ -52,6 +55,14 @@ if (firebaseEnvStatus.isConfigured && firebaseEnvStatus.config) {
 export const firebaseApp = appInstance;
 export const auth = authInstance;
 export const db = dbInstance;
+export const firebaseStorage = storageInstance;
+
+export function requireFirebaseStorage(): FirebaseStorage {
+  if (!storageInstance) {
+    throw new Error('Firebase Storage is not configured. Check VITE_FIREBASE_STORAGE_BUCKET.');
+  }
+  return storageInstance;
+}
 
 export function requireFirebase(): { auth: Auth; db: Firestore } {
   if (!authInstance || !dbInstance) {

@@ -39,6 +39,7 @@ import {
   validateWishInput,
 } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ImageUploadField } from './ImageUploadField';
 import { PartnerAvatar, ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -75,6 +76,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageUploading, setImageUploading] = useState(false);
   const [productUrl, setProductUrl] = useState('');
   const [estimatedPrice, setEstimatedPrice] = useState('');
   const [category, setCategory] = useState<WishCategory>('Other');
@@ -752,6 +754,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                 </div>
 
                 <div>
+                  <ImageUploadField coupleId={coupleId} uid={currentUserProfile.uid} onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={savingWish} />
                   <label
                     htmlFor="wish-image-url"
                     className="block text-xs font-semibold text-[#173D32]"
@@ -813,7 +816,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={savingWish}
+                    disabled={savingWish || imageUploading}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#173D32] px-5 py-2 text-sm font-semibold text-[#F8F0DF] hover:bg-[#102B23] disabled:opacity-60"
                   >
                     {savingWish ? (
