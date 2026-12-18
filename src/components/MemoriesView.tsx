@@ -343,17 +343,16 @@ export const MemoriesView: React.FC<MemoriesViewProps> = ({
 
               <form onSubmit={handleSave} className="mt-5 space-y-4" noValidate>
                 <div>
-                  <ImageUploadField coupleId={coupleId} uid={currentUserProfile.uid} onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={saving} />
-                  <label htmlFor="mem-url" className="block text-xs font-semibold text-[#173D32]">
-                    Photo URL *
-                  </label>
-                  <input
-                    id="mem-url"
-                    type="url"
+                  <span className="mb-1.5 block text-xs font-semibold text-[#173D32]">
+                    Memory Photo *
+                  </span>
+                  <ImageUploadField
+                    coupleId={coupleId}
+                    uid={currentUserProfile.uid}
                     value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://example.com/our-winter-photo.jpg"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32]"
+                    onChange={setImageUrl}
+                    onUploadingChange={setImageUploading}
+                    disabled={saving}
                   />
                   {errors.imageUrl ? (
                     <p className="mt-1 text-xs text-[#8B2838]">{errors.imageUrl}</p>

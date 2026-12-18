@@ -227,25 +227,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="profile-avatar-url"
-                  className="block text-xs font-semibold text-[#173D32]"
-                >
-                  Avatar Photo URL (Optional)
-                </label>
-                <input
-                  id="profile-avatar-url"
-                  type="url"
-                  value={avatarUrl}
-                  onChange={(e) => setAvatarUrl(e.target.value)}
-                  placeholder="https://example.com/your-photo.jpg"
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32] focus:border-[#173D32] focus:outline-none focus:ring-2 focus:ring-[#D5B56E]/45"
-                />
-                {profileErrors.avatarUrl ? (
-                  <p className="mt-1 text-xs text-[#8B2838]">{profileErrors.avatarUrl}</p>
-                ) : null}
-              </div>
+              <p className="text-xs text-[#49635A]">
+                You can upload an avatar photo anytime in Settings once your couple space is ready.
+              </p>
 
               <div>
                 <span className="block text-xs font-semibold text-[#173D32]">

@@ -42,6 +42,32 @@ service cloud.firestore {
       );
     }
 
+    function isValidImageDataUrl(val) {
+      return val is string
+        && val.size() >= 24
+        && val.size() <= 450000
+        && (
+          val[0:23] == 'data:image/jpeg;base64,' ||
+          val[0:23] == 'data:image/webp;base64,' ||
+          val[0:22] == 'data:image/png;base64,'
+        );
+    }
+
+    function isValidImageSourceOrEmpty(val) {
+      return val is string && (
+        val == '' ||
+        (val.size() <= 1000 && val.matches('^https?://.*')) ||
+        isValidImageDataUrl(val)
+      );
+    }
+
+    function isValidRequiredImageSource(val) {
+      return val is string && (
+        (val.size() >= 1 && val.size() <= 1000 && val.matches('^https?://.*')) ||
+        isValidImageDataUrl(val)
+      );
+    }
+
     function isValidDateStringOrEmpty(val) {
       return val is string && (
         val == '' || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$'))
@@ -92,7 +118,7 @@ service cloud.firestore {
         ])
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 40
-        && isValidUrlOrEmpty(data.avatarUrl)
+        && isValidImageSourceOrEmpty(data.avatarUrl)
         && data.partnerLabel in ['Him', 'Her']
         && (data.coupleId == null || isValidId(data.coupleId))
         && data.createdAt is timestamp
@@ -147,7 +173,7 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
         && isOptionalString(data.description, 1000)
-        && isValidUrlOrEmpty(data.imageUrl)
+        && isValidImageSourceOrEmpty(data.imageUrl)
         && isValidUrlOrEmpty(data.productUrl)
         && (data.estimatedPrice is int || data.estimatedPrice is float)
         && data.estimatedPrice >= 0 && data.estimatedPrice <= 100000000000
@@ -162,7 +188,7 @@ service cloud.firestore {
         && snap.keys().hasAll(['name', 'imageUrl', 'estimatedPrice', 'productUrl'])
         && snap.keys().hasOnly(['name', 'imageUrl', 'estimatedPrice', 'productUrl'])
         && snap.name is string && snap.name.size() >= 1 && snap.name.size() <= 140
-        && isValidUrlOrEmpty(snap.imageUrl)
+        && isValidImageSourceOrEmpty(snap.imageUrl)
         && (snap.estimatedPrice is int || snap.estimatedPrice is float)
         && snap.estimatedPrice >= 0 && snap.estimatedPrice <= 100000000000
         && isValidUrlOrEmpty(snap.productUrl);
@@ -202,7 +228,7 @@ service cloud.firestore {
         && isValidId(data.createdBy)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && isOptionalString(data.description, 1500)
-        && isValidUrlOrEmpty(data.imageUrl)
+        && isValidImageSourceOrEmpty(data.imageUrl)
         && isValidDateStringOrEmpty(data.targetDate)
         && isValidPriority(data.priority)
         && isValidDreamStatus(data.status)
@@ -263,8 +289,7 @@ service cloud.firestore {
         ])
         && isValidId(data.coupleId)
         && isValidId(data.createdBy)
-        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000
-        && data.imageUrl.matches('^https?://.*')
+        && isValidRequiredImageSource(data.imageUrl)
         && data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 600
         && isValidDateStringOrEmpty(data.memoryDate)
         && data.createdAt is timestamp
@@ -312,6 +337,17 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['coupleId', 'updatedAt'])
             && request.auth.uid in getAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)).data.memberIds
           )
+          ||
+          // Action C: Leave a 1-person solo couple space (coupleId -> null atomically as solo couple is deleted)
+          (
+            existing().coupleId != null
+            && incoming().coupleId == null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['coupleId', 'updatedAt'])
+            && exists(/databases/$(database)/documents/couples/$(existing().coupleId))
+            && get(/databases/$(database)/documents/couples/$(existing().coupleId)).data.memberIds.size() == 1
+            && request.auth.uid in get(/databases/$(database)/documents/couples/$(existing().coupleId)).data.memberIds
+            && !existsAfter(/databases/$(database)/documents/couples/$(existing().coupleId))
+          )
         );
 
       allow delete: if false;
@@ -353,6 +389,7 @@ service cloud.firestore {
     match /couples/{coupleId} {
       allow get: if isSignedIn()
         && isValidId(coupleId)
+        && resource != null
         && request.auth.uid in existing().memberIds;
 
       allow list: if isSignedIn()
@@ -411,7 +448,16 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if false;
+      // Allow sole member to delete an unjoined 1-person space atomically while resetting their coupleId to null
+      allow delete: if isSignedIn()
+        && isValidId(coupleId)
+        && resource != null
+        && existing().memberIds.size() == 1
+        && request.auth.uid in existing().memberIds
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == null;
     }
 
     // -------------------------------------------------------------------------

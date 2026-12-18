@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  canLeaveCoupleSpace,
   filterAndSortWishes,
   formatVnd,
   generateInviteCode,
@@ -158,6 +159,14 @@ test('Form validators reject empty/invalid inputs and accept clean data', () => 
   assert.ok(validateDreamInput({ title: '', description: '', imageUrl: 'invalid', targetDate: '12/25/2026', status: 'Wishlist' }).title);
   assert.ok(validateLoveNoteInput({ title: '', content: '' }).content);
   assert.ok(validateMemoryInput({ imageUrl: '', caption: '', memoryDate: '' }).imageUrl);
+  assert.deepEqual(
+    validateMemoryInput({
+      imageUrl: 'data:image/webp;base64,UklGRh4AAABXRUJQ',
+      caption: 'Hot cocoa by the tree',
+      memoryDate: '2026-12-24',
+    }),
+    {}
+  );
 });
 
 test('Firebase environment checker detects missing and placeholder keys cleanly', () => {
@@ -198,4 +207,26 @@ test('firestore.rules enforces default deny, no invite listing, private secretGi
   assert.match(rules, /match \/secretGifts\/\{giftId\}[\s\S]*request\.auth\.uid == uid/);
   assert.match(rules, /getAfter\(\/databases\/\$\(database\)\/documents\/invitations\//);
   assert.match(rules, /request\.time < existing\(\)\.unlockAt/);
+  assert.match(rules, /!existsAfter\(\/databases\/\$\(database\)\/documents\/couples\/\$\(existing\(\)\.coupleId\)\)/);
+  assert.match(rules, /allow delete: if isSignedIn\(\)[\s\S]*existing\(\)\.memberIds\.size\(\) == 1[\s\S]*getAfter\(\/databases\/\$\(database\)\/documents\/users\/\$\(request\.auth\.uid\)\)\.data\.coupleId == null/);
+});
+
+test('canLeaveCoupleSpace allows leaving only for the sole member of a 1-person space', () => {
+  assert.equal(canLeaveCoupleSpace(['uid-a'], 'uid-a'), true);
+  assert.equal(canLeaveCoupleSpace(['uid-a'], 'uid-b'), false);
+  assert.equal(canLeaveCoupleSpace(['uid-a', 'uid-b'], 'uid-a'), false);
+  assert.equal(canLeaveCoupleSpace([], 'uid-a'), false);
+  assert.equal(canLeaveCoupleSpace(['uid-a'], ''), false);
+});
+
+test('joinCoupleWithCode does not read coupleRef before joining (respects member-only couples allow get)', () => {
+  const servicePath = path.resolve(process.cwd(), 'src/lib/firestoreService.ts');
+  const source = fs.readFileSync(servicePath, 'utf8');
+  const joinBlockMatch = source.match(
+    /export async function joinCoupleWithCode[\s\S]*?export async function leaveSoloCoupleSpace/
+  );
+  assert.ok(joinBlockMatch, 'Expected joinCoupleWithCode block to exist');
+  const joinBlock = joinBlockMatch[0].replace(/\/\/.*$/gm, '');
+  assert.equal(joinBlock.includes('tx.get(coupleRef)'), false);
+  assert.match(joinBlock, /memberIds:\s*\[\s*invite\.createdBy\s*,\s*uid\s*\]/);
 });

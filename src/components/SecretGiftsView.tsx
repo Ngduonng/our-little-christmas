@@ -702,17 +702,17 @@ export const SecretGiftsView: React.FC<SecretGiftsViewProps> = ({
                 </div>
 
                 <div>
-                  <ImageUploadField coupleId={coupleId} uid={uid} visibility="private" onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={saving} />
-                  <label htmlFor="sg-img" className="block text-xs font-semibold text-[#173D32]">
-                    Image URL (Optional)
-                  </label>
-                  <input
-                    id="sg-img"
-                    type="url"
+                  <span className="mb-1.5 block text-xs font-semibold text-[#173D32]">
+                    Gift Photo (Optional)
+                  </span>
+                  <ImageUploadField
+                    coupleId={coupleId}
+                    uid={uid}
+                    visibility="private"
                     value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://example.com/gift.jpg"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32]"
+                    onChange={setImageUrl}
+                    onUploadingChange={setImageUploading}
+                    disabled={saving}
                   />
                   {errors.imageUrl ? (
                     <p className="mt-1 text-xs text-[#8B2838]">{errors.imageUrl}</p>

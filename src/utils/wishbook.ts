@@ -253,6 +253,21 @@ export function isValidHttpUrl(raw: string): boolean {
   }
 }
 
+export function isValidImageSource(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/')) {
+    return (
+      trimmed.length >= 24 &&
+      trimmed.length <= 450_000 &&
+      (trimmed.startsWith('data:image/jpeg;base64,') ||
+        trimmed.startsWith('data:image/png;base64,') ||
+        trimmed.startsWith('data:image/webp;base64,'))
+    );
+  }
+  return trimmed.length <= 1000 && isValidHttpUrl(trimmed);
+}
+
 export function isValidDateInput(raw: string): boolean {
   if (!raw.trim()) return true;
   return /^\d{4}-\d{2}-\d{2}$/.test(raw.trim());
@@ -277,10 +292,8 @@ export function validateProfileInput(input: {
   if (!nickname) errors.nickname = 'Please enter a cozy nickname.';
   else if (nickname.length > 40) errors.nickname = 'Nickname must be 40 characters or fewer.';
 
-  if (avatarUrl && !isValidHttpUrl(avatarUrl)) {
-    errors.avatarUrl = 'Avatar URL must start with http:// or https://.';
-  } else if (avatarUrl.length > 1000) {
-    errors.avatarUrl = 'Avatar URL is too long.';
+  if (avatarUrl && !isValidImageSource(avatarUrl)) {
+    errors.avatarUrl = 'Please upload a valid JPG, PNG, or WebP image.';
   }
 
   if (input.partnerLabel !== 'Him' && input.partnerLabel !== 'Her') {
@@ -310,10 +323,8 @@ export function validateWishInput(input: {
   }
 
   const imageUrl = input.imageUrl.trim();
-  if (imageUrl && !isValidHttpUrl(imageUrl)) {
-    errors.imageUrl = 'Image URL must start with http:// or https://.';
-  } else if (imageUrl.length > 1000) {
-    errors.imageUrl = 'Image URL is too long.';
+  if (imageUrl && !isValidImageSource(imageUrl)) {
+    errors.imageUrl = 'Please upload a valid JPG, PNG, or WebP image.';
   }
 
   const productUrl = input.productUrl.trim();
@@ -353,8 +364,8 @@ export function validateSecretGiftInput(input: {
   else if (giftName.length > 140) errors.giftName = 'Gift name must be 140 characters or fewer.';
 
   const imageUrl = input.imageUrl.trim();
-  if (imageUrl && !isValidHttpUrl(imageUrl)) {
-    errors.imageUrl = 'Image URL must start with http:// or https://.';
+  if (imageUrl && !isValidImageSource(imageUrl)) {
+    errors.imageUrl = 'Please upload a valid JPG, PNG, or WebP image.';
   }
 
   const productUrl = input.productUrl.trim();
@@ -398,8 +409,8 @@ export function validateDreamInput(input: {
   }
 
   const imageUrl = input.imageUrl.trim();
-  if (imageUrl && !isValidHttpUrl(imageUrl)) {
-    errors.imageUrl = 'Image URL must start with http:// or https://.';
+  if (imageUrl && !isValidImageSource(imageUrl)) {
+    errors.imageUrl = 'Please upload a valid JPG, PNG, or WebP image.';
   }
 
   if (!isValidDateInput(input.targetDate)) {
@@ -435,9 +446,8 @@ export function validateMemoryInput(input: {
   const imageUrl = input.imageUrl.trim();
   const caption = input.caption.trim();
 
-  if (!imageUrl) errors.imageUrl = 'Please paste a photo URL for this memory.';
-  else if (!isValidHttpUrl(imageUrl)) errors.imageUrl = 'Photo URL must start with http:// or https://.';
-  else if (imageUrl.length > 1000) errors.imageUrl = 'Photo URL is too long.';
+  if (!imageUrl) errors.imageUrl = 'Please upload a photo for this memory.';
+  else if (!isValidImageSource(imageUrl)) errors.imageUrl = 'Please upload a valid JPG, PNG, or WebP photo.';
 
   if (!caption) errors.caption = 'Please write a short caption for this moment.';
   else if (caption.length > 600) errors.caption = 'Caption must be 600 characters or fewer.';
@@ -459,4 +469,15 @@ export function formatDisplayDate(dateStr: string): string {
     day: 'numeric',
     year: 'numeric',
   });
+}
+
+/**
+ * A member can leave their couple space to join another partner's space only while
+ * they are the sole member (no second partner has joined yet).
+ */
+export function canLeaveCoupleSpace(
+  memberIds: ReadonlyArray<string>,
+  uid: string
+): boolean {
+  return Boolean(uid) && memberIds.length === 1 && memberIds[0] === uid;
 }

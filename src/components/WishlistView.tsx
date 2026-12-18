@@ -754,20 +754,16 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
                 </div>
 
                 <div>
-                  <ImageUploadField coupleId={coupleId} uid={currentUserProfile.uid} onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={savingWish} />
-                  <label
-                    htmlFor="wish-image-url"
-                    className="block text-xs font-semibold text-[#173D32]"
-                  >
-                    Image URL (Optional)
-                  </label>
-                  <input
-                    id="wish-image-url"
-                    type="url"
+                  <span className="mb-1.5 block text-xs font-semibold text-[#173D32]">
+                    Photo (Optional)
+                  </span>
+                  <ImageUploadField
+                    coupleId={coupleId}
+                    uid={currentUserProfile.uid}
                     value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://example.com/item-photo.jpg"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32] focus:border-[#173D32] focus:outline-none focus:ring-2 focus:ring-[#D5B56E]/45"
+                    onChange={setImageUrl}
+                    onUploadingChange={setImageUploading}
+                    disabled={savingWish}
                   />
                   {formErrors.imageUrl ? (
                     <p className="mt-1 text-xs text-[#8B2838]">{formErrors.imageUrl}</p>

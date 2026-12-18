@@ -1,66 +1,47 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Loader2 } from 'lucide-react';
-import { coupleImageDownloadUrl, startCoupleImageUpload } from '../lib/storageService';
+import React, { useRef, useState } from 'react';
+import { ImagePlus, Loader2, X } from 'lucide-react';
+import { compressImageFileToDataUrl } from '../utils/imageCompression';
 import { useToast } from './ToastProvider';
 
 interface ImageUploadFieldProps {
-  coupleId: string;
-  uid: string;
+  coupleId?: string;
+  uid?: string;
+  value?: string;
   onChange: (url: string) => void;
   onUploadingChange: (uploading: boolean) => void;
   disabled?: boolean;
   visibility?: 'shared' | 'private';
+  maxDimension?: number;
 }
 
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-
 export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
-  coupleId,
-  uid,
+  value = '',
   onChange,
   onUploadingChange,
   disabled = false,
-  visibility = 'shared',
+  maxDimension = 960,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
-  const taskRef = useRef<ReturnType<typeof startCoupleImageUpload> | null>(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const { showToast } = useToast();
 
-  useEffect(() => () => { taskRef.current?.cancel(); }, []);
-
-  const upload = async (file: File) => {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      showToast('Choose a JPG, PNG, or WebP image.', 'error');
-      return;
-    }
-    if (file.size === 0 || file.size > MAX_IMAGE_SIZE) {
-      showToast('Images must be smaller than 5 MB.', 'error');
-      return;
-    }
-
+  const processFile = async (file: File) => {
     setUploading(true);
-    setProgress(0);
+    setProgress(10);
     onUploadingChange(true);
-    let unsubscribe = () => {};
     try {
-      const task = startCoupleImageUpload(file, coupleId, uid, visibility);
-      taskRef.current = task;
-      unsubscribe = task.on('state_changed', (snapshot) => {
-        setProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+      const dataUrl = await compressImageFileToDataUrl(file, {
+        maxDimension,
+        onProgress: (pct) => setProgress(pct),
       });
-      const url = await coupleImageDownloadUrl(task);
-      onChange(url);
-      showToast('Image uploaded and ready to use.');
+      onChange(dataUrl);
+      showToast('Image ready to save.');
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Image upload failed.';
+      const message = error instanceof Error ? error.message : 'Could not process this image.';
       showToast(message, 'error');
     } finally {
-      unsubscribe();
-      taskRef.current = null;
       setUploading(false);
       onUploadingChange(false);
     }
@@ -72,32 +53,27 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     if (disabled || uploading) return;
     const file = event.dataTransfer.files?.[0];
     if (file) {
-      void upload(file);
+      void processFile(file);
       return;
     }
-    const droppedUrl = (event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain'))
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line && !line.startsWith('#'));
-    if (droppedUrl) {
-      try {
-        const url = new URL(droppedUrl);
-        if (url.protocol === 'https:' || url.protocol === 'http:') {
-          onChange(url.href);
-          showToast('Image link added. Check the preview before saving.');
-        }
-      } catch {
-        showToast('Drop an image file or a valid image link.', 'error');
-      }
-    }
+    showToast('Please drop a JPG, PNG, or WebP image file.', 'error');
   };
+
+  const hasImage = value.trim().length > 0;
 
   return (
     <div
-      onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true); }}
-      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        if (!disabled) setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
       onDrop={onDrop}
-      className={`mb-3 rounded-2xl border border-dashed px-4 py-4 transition-colors ${dragging ? 'border-[#8B2838] bg-[#8B2838]/5' : 'border-[#173D32]/25 bg-white/60'}`}
+      className={`rounded-2xl border border-dashed px-4 py-4 transition-colors ${
+        dragging ? 'border-[#8B2838] bg-[#8B2838]/5' : 'border-[#173D32]/25 bg-white/60'
+      }`}
     >
       <input
         ref={inputRef}
@@ -108,7 +84,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
         disabled={disabled || uploading}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
-          if (file) void upload(file);
+          if (file) void processFile(file);
           event.currentTarget.value = '';
         }}
       />
@@ -119,23 +95,51 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
           </span>
           <div>
             <p className="text-sm font-semibold text-[#173D32]">
-              {uploading ? `Uploading image… ${progress}%` : 'Drop an image here'}
+              {uploading
+                ? `Optimizing image… ${progress}%`
+                : hasImage
+                  ? 'Drop a new image to replace'
+                  : 'Drop an image file here'}
             </p>
-            <p className="text-xs text-[#49635A]">JPG, PNG or WebP · up to 5 MB. You can also drop an image link.</p>
+            <p className="text-xs text-[#49635A]">JPG, PNG or WebP · automatically resized &amp; saved to Firestore</p>
           </div>
         </div>
-        <button
-          type="button"
-          disabled={disabled || uploading}
-          onClick={() => inputRef.current?.click()}
-          className="min-h-[40px] rounded-xl border border-[#173D32]/15 bg-white px-4 py-2 text-xs font-semibold text-[#173D32] hover:bg-[#F8F0DF] disabled:opacity-50"
-        >
-          {uploading ? 'Please wait…' : 'Choose image'}
-        </button>
+        <div className="flex items-center gap-2">
+          {hasImage && !uploading ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange('')}
+              aria-label="Remove uploaded image"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#8B2838]/20 bg-white px-3 py-2 text-xs font-semibold text-[#8B2838] hover:bg-[#8B2838]/8 disabled:opacity-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              Remove
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={disabled || uploading}
+            onClick={() => inputRef.current?.click()}
+            className="min-h-[40px] rounded-xl border border-[#173D32]/15 bg-white px-4 py-2 text-xs font-semibold text-[#173D32] hover:bg-[#F8F0DF] disabled:opacity-50 whitespace-nowrap"
+          >
+            {uploading ? 'Please wait…' : hasImage ? 'Replace' : 'Choose image'}
+          </button>
+        </div>
       </div>
       {uploading ? (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#173D32]/10" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Image upload progress">
-          <div className="h-full rounded-full bg-[#D5B56E] transition-[width]" style={{ width: progress + '%' }} />
+        <div
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#173D32]/10"
+          role="progressbar"
+          aria-valuenow={progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Image optimization progress"
+        >
+          <div
+            className="h-full rounded-full bg-[#D5B56E] transition-[width]"
+            style={{ width: progress + '%' }}
+          />
         </div>
       ) : null}
     </div>

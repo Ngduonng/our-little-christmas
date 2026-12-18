@@ -345,19 +345,16 @@ export async function joinCoupleWithCode(uid: string, rawCode: string): Promise<
         throw new Error('You cannot redeem your own invitation code.');
       }
 
+      if (typeof invite.coupleId !== 'string' || !invite.coupleId || typeof invite.createdBy !== 'string' || !invite.createdBy) {
+        throw new Error('This invitation code is invalid. Ask your partner to generate a new one.');
+      }
+
+      // Do NOT call tx.get(coupleRef) here: firestore.rules restricts couples/{coupleId} `allow get`
+      // strictly to existing memberIds, so the joining partner is not allowed to read the couple doc
+      // prior to committing the atomic join update. The rules on couples/{coupleId} `allow update`
+      // atomically verify that existing().memberIds == [invite.createdBy] (size 1) and that the
+      // invite and user updates succeed together.
       const coupleRef = doc(db, 'couples', invite.coupleId);
-      const coupleSnap = await tx.get(coupleRef);
-      if (!coupleSnap.exists()) {
-        throw new Error('The linked couple space could not be found.');
-      }
-      const coupleData = coupleSnap.data();
-      const members: string[] = Array.isArray(coupleData.memberIds) ? coupleData.memberIds : [];
-      if (members.length >= 2) {
-        throw new Error('This couple space already has two partners.');
-      }
-      if (members.includes(uid)) {
-        throw new Error('You are already a member of this couple space.');
-      }
 
       tx.update(inviteRef, {
         used: true,
@@ -366,7 +363,7 @@ export async function joinCoupleWithCode(uid: string, rawCode: string): Promise<
       });
 
       tx.update(coupleRef, {
-        memberIds: [...members, uid],
+        memberIds: [invite.createdBy, uid],
         lastUsedInviteCode: code,
         activeInviteCode: null,
         updatedAt: serverTimestamp(),
@@ -392,6 +389,66 @@ export async function joinCoupleWithCode(uid: string, rawCode: string): Promise<
       throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, `invitations/${code}`);
+  }
+}
+
+export async function leaveSoloCoupleSpace(uid: string, coupleId: string): Promise<void> {
+  const { db } = requireFirebase();
+  const userRef = doc(db, 'users', uid);
+  const coupleRef = doc(db, 'couples', coupleId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) {
+        throw new Error('User profile not found.');
+      }
+      if (userSnap.data().coupleId !== coupleId) {
+        throw new Error('You are not currently linked to this couple space.');
+      }
+
+      const coupleSnap = await tx.get(coupleRef);
+      if (!coupleSnap.exists()) {
+        throw new Error('This couple space no longer exists.');
+      }
+
+      const coupleData = coupleSnap.data();
+      const members: string[] = Array.isArray(coupleData.memberIds) ? coupleData.memberIds : [];
+      if (members.length !== 1 || members[0] !== uid) {
+        throw new Error(
+          'Your partner has already joined this space, so you can no longer leave it.'
+        );
+      }
+
+      const activeCode =
+        typeof coupleData.activeInviteCode === 'string' && coupleData.activeInviteCode.length === 10
+          ? coupleData.activeInviteCode
+          : null;
+
+      if (activeCode) {
+        const inviteRef = doc(db, 'invitations', activeCode);
+        const inviteSnap = await tx.get(inviteRef);
+        if (inviteSnap.exists() && !inviteSnap.data().used && inviteSnap.data().createdBy === uid) {
+          tx.delete(inviteRef);
+        }
+      }
+
+      tx.delete(coupleRef);
+      tx.update(userRef, {
+        coupleId: null,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      !error.message.includes('permission') &&
+      !error.message.includes('PERMISSION_DENIED') &&
+      !error.message.includes('FirebaseError')
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.DELETE, `couples/${coupleId}`);
   }
 }
 

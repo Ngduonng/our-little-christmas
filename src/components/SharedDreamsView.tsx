@@ -610,17 +610,16 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
                 </div>
 
                 <div>
-                  <ImageUploadField coupleId={coupleId} uid={currentUserProfile.uid} onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={saving} />
-                  <label htmlFor="dream-img" className="block text-xs font-semibold text-[#173D32]">
-                    Inspiration Photo URL (Optional)
-                  </label>
-                  <input
-                    id="dream-img"
-                    type="url"
+                  <span className="mb-1.5 block text-xs font-semibold text-[#173D32]">
+                    Inspiration Photo (Optional)
+                  </span>
+                  <ImageUploadField
+                    coupleId={coupleId}
+                    uid={currentUserProfile.uid}
                     value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://example.com/dream-photo.jpg"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32]"
+                    onChange={setImageUrl}
+                    onUploadingChange={setImageUploading}
+                    disabled={saving}
                   />
                   {errors.imageUrl ? (
                     <p className="mt-1 text-xs text-[#8B2838]">{errors.imageUrl}</p>

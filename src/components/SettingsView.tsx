@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   Copy,
   KeyRound,
@@ -17,7 +18,7 @@ import {
   updateUserProfile,
 } from '../lib/firestoreService';
 import type { Couple, Invitation, PartnerLabel, UserProfile } from '../types/models';
-import { validateProfileInput } from '../utils/wishbook';
+import { canLeaveCoupleSpace, validateProfileInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ImageUploadField } from './ImageUploadField';
 import { PartnerAvatar } from './ResilientImage';
@@ -29,6 +30,7 @@ interface SettingsViewProps {
   currentUserProfile: UserProfile;
   partnerProfile: UserProfile | null;
   couple: Couple;
+  onLeaveSoloSpace: () => Promise<void>;
   onLogout: () => void;
 }
 
@@ -37,6 +39,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUserProfile,
   partnerProfile,
   couple,
+  onLeaveSoloSpace,
   onLogout,
 }) => {
   const { showToast } = useToast();
@@ -58,6 +61,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [copied, setCopied] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [confirmLeaveSpace, setConfirmLeaveSpace] = useState(false);
+  const [leavingSpace, setLeavingSpace] = useState(false);
+
+  const canLeave = canLeaveCoupleSpace(couple.memberIds, currentUserProfile.uid);
 
   useEffect(() => {
     setDisplayName(currentUserProfile.displayName);
@@ -157,6 +164,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       showToast(getFriendlyErrorMessage(err), 'error');
     } finally {
       setInviteBusy(false);
+    }
+  };
+
+  const handleLeaveSpace = async () => {
+    setLeavingSpace(true);
+    try {
+      await onLeaveSoloSpace();
+      setConfirmLeaveSpace(false);
+      showToast('You left your solo space. Enter your partner’s invitation code to join theirs.');
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err), 'error');
+    } finally {
+      setLeavingSpace(false);
     }
   };
 
@@ -268,17 +288,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div>
-              <ImageUploadField coupleId={couple.id} uid={currentUserProfile.uid} onChange={setAvatarUrl} onUploadingChange={setAvatarUploading} disabled={saving} />
-              <label htmlFor="set-avatar" className="block text-xs font-semibold text-[#173D32]">
-                Avatar URL
-              </label>
-              <input
-                id="set-avatar"
-                type="url"
+              <span className="mb-1.5 block text-xs font-semibold text-[#173D32]">
+                Avatar Photo (Optional)
+              </span>
+              <ImageUploadField
+                coupleId={couple.id}
+                uid={currentUserProfile.uid}
                 value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://example.com/avatar.jpg"
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32]"
+                onChange={setAvatarUrl}
+                onUploadingChange={setAvatarUploading}
+                disabled={saving}
+                maxDimension={360}
               />
               {errors.avatarUrl ? (
                 <p className="mt-1 text-xs text-[#8B2838]">{errors.avatarUrl}</p>
@@ -461,6 +481,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </div>
             ) : null}
+
+            {canLeave ? (
+              <div className="mt-4 rounded-2xl border border-[#8B2838]/15 bg-[#8B2838]/[0.03] p-5">
+                <p className="text-xs font-semibold text-[#173D32]">
+                  Have a code from your partner instead?
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#49635A]">
+                  Since nobody else has joined this space yet, you can leave it to enter your
+                  partner’s 10-character invitation code.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setConfirmLeaveSpace(true)}
+                  disabled={leavingSpace || inviteBusy}
+                  className="mt-3.5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#8B2838]/25 bg-white px-4 py-2 text-xs font-semibold text-[#8B2838] transition-colors hover:bg-[#8B2838] hover:text-white disabled:opacity-50"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  Leave Space &amp; Join Partner’s Space
+                </button>
+              </div>
+            ) : null}
           </div>
 
           <p className="mt-6 border-t border-[#173D32]/10 pt-4 text-xs leading-relaxed text-[#49635A]">
@@ -478,6 +519,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         busy={inviteBusy}
         onConfirm={handleRevoke}
         onCancel={() => setConfirmRevoke(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmLeaveSpace}
+        title="Leave this solo space?"
+        description="This deletes your empty 1-person space and cancels its invite code, taking you back to enter your partner’s invitation code."
+        confirmLabel="Leave Space"
+        busy={leavingSpace}
+        onConfirm={handleLeaveSpace}
+        onCancel={() => setConfirmLeaveSpace(false)}
       />
     </div>
   );

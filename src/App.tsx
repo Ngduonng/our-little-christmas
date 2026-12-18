@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
@@ -24,6 +24,7 @@ import {
   testFirestoreConnection,
 } from './lib/firebase';
 import {
+  leaveSoloCoupleSpace,
   subscribeCouple,
   subscribeLoveNoteEnvelopes,
   subscribeMemories,
@@ -73,6 +74,27 @@ const WishbookApp: React.FC = () => {
   // Active tab
   const [activeTab, setActiveTab] = useState<AppTab>('home');
 
+  // Guard for cleanly detaching couple-scoped listeners before leaving a solo space
+  const [leavingCouple, setLeavingCouple] = useState(false);
+  const leavingCoupleRef = useRef(false);
+  const coupleUnsubsRef = useRef<Set<() => void>>(new Set());
+
+  const registerCoupleUnsub = useCallback((unsub: () => void) => {
+    coupleUnsubsRef.current.add(unsub);
+    return () => {
+      coupleUnsubsRef.current.delete(unsub);
+      unsub();
+    };
+  }, []);
+
+  const detachAllCoupleListeners = useCallback(() => {
+    const active = Array.from(coupleUnsubsRef.current);
+    coupleUnsubsRef.current.clear();
+    for (const unsub of active) {
+      unsub();
+    }
+  }, []);
+
   // Startup connection validation & Auth listener
   useEffect(() => {
     if (!auth) return;
@@ -117,26 +139,42 @@ const WishbookApp: React.FC = () => {
 
   // Subscribe to couple document
   const coupleId = currentUserProfile?.coupleId ?? null;
+
+  // Reset leaving state & tab once user profile reflects coupleId === null
+  useEffect(() => {
+    if (!coupleId && leavingCoupleRef.current) {
+      leavingCoupleRef.current = false;
+      setLeavingCouple(false);
+      setActiveTab('home');
+    }
+  }, [coupleId]);
+
   useEffect(() => {
     if (!authReady || !firebaseUser || !coupleId) {
       setCouple(null);
       setCoupleLoading(false);
       return;
     }
+    if (leavingCouple) {
+      return;
+    }
     setCoupleLoading(true);
-    const unsub = subscribeCouple(
-      coupleId,
-      (docData) => {
-        setCouple(docData);
-        setCoupleLoading(false);
-      },
-      (err) => {
-        setCoupleLoading(false);
-        showToast(getFriendlyErrorMessage(err), 'error');
-      }
+    const cleanup = registerCoupleUnsub(
+      subscribeCouple(
+        coupleId,
+        (docData) => {
+          setCouple(docData);
+          setCoupleLoading(false);
+        },
+        (err) => {
+          setCoupleLoading(false);
+          if (leavingCoupleRef.current) return;
+          showToast(getFriendlyErrorMessage(err), 'error');
+        }
+      )
     );
-    return unsub;
-  }, [authReady, firebaseUser, coupleId, showToast]);
+    return cleanup;
+  }, [authReady, firebaseUser, coupleId, leavingCouple, registerCoupleUnsub, showToast]);
 
   // Subscribe to partner's profile (direct doc read via memberIds, no users list query)
   const partnerUid = useMemo(() => {
@@ -149,17 +187,40 @@ const WishbookApp: React.FC = () => {
       setPartnerProfile(null);
       return;
     }
-    const unsub = subscribeUserProfile(
-      partnerUid,
-      (profile) => setPartnerProfile(profile),
-      (err) => showToast(getFriendlyErrorMessage(err), 'error')
+    if (leavingCouple) {
+      return;
+    }
+    const cleanup = registerCoupleUnsub(
+      subscribeUserProfile(
+        partnerUid,
+        (profile) => setPartnerProfile(profile),
+        (err) => {
+          if (leavingCoupleRef.current) return;
+          showToast(getFriendlyErrorMessage(err), 'error');
+        }
+      )
     );
-    return unsub;
-  }, [partnerUid, showToast]);
+    return cleanup;
+  }, [partnerUid, leavingCouple, registerCoupleUnsub, showToast]);
 
   // Subscribe to all couple collections + private secretGifts
   useEffect(() => {
-    if (!authReady || !firebaseUser || !coupleId) return;
+    if (!authReady || !firebaseUser || !coupleId) {
+      setWishes([]);
+      setSecretGifts([]);
+      setDreams([]);
+      setLoveNoteEnvelopes([]);
+      setMemories([]);
+      setWishesLoading(false);
+      setSecretGiftsLoading(false);
+      setDreamsLoading(false);
+      setNotesLoading(false);
+      setMemoriesLoading(false);
+      return;
+    }
+    if (leavingCouple) {
+      return;
+    }
 
     setWishesLoading(true);
     setSecretGiftsLoading(true);
@@ -168,67 +229,78 @@ const WishbookApp: React.FC = () => {
     setMemoriesLoading(true);
 
     const handleErr = (err: unknown) => {
+      if (leavingCoupleRef.current) return;
       showToast(getFriendlyErrorMessage(err), 'error');
     };
 
-    const unsubWishes = subscribeWishes(
-      coupleId,
-      (items) => {
-        setWishes(items);
-        setWishesLoading(false);
-      },
-      (err) => {
-        setWishesLoading(false);
-        handleErr(err);
-      }
+    const unsubWishes = registerCoupleUnsub(
+      subscribeWishes(
+        coupleId,
+        (items) => {
+          setWishes(items);
+          setWishesLoading(false);
+        },
+        (err) => {
+          setWishesLoading(false);
+          handleErr(err);
+        }
+      )
     );
 
-    const unsubSecrets = subscribeSecretGifts(
-      firebaseUser.uid,
-      (items) => {
-        setSecretGifts(items);
-        setSecretGiftsLoading(false);
-      },
-      (err) => {
-        setSecretGiftsLoading(false);
-        handleErr(err);
-      }
+    const unsubSecrets = registerCoupleUnsub(
+      subscribeSecretGifts(
+        firebaseUser.uid,
+        (items) => {
+          setSecretGifts(items);
+          setSecretGiftsLoading(false);
+        },
+        (err) => {
+          setSecretGiftsLoading(false);
+          handleErr(err);
+        }
+      )
     );
 
-    const unsubDreams = subscribeSharedDreams(
-      coupleId,
-      (items) => {
-        setDreams(items);
-        setDreamsLoading(false);
-      },
-      (err) => {
-        setDreamsLoading(false);
-        handleErr(err);
-      }
+    const unsubDreams = registerCoupleUnsub(
+      subscribeSharedDreams(
+        coupleId,
+        (items) => {
+          setDreams(items);
+          setDreamsLoading(false);
+        },
+        (err) => {
+          setDreamsLoading(false);
+          handleErr(err);
+        }
+      )
     );
 
-    const unsubNotes = subscribeLoveNoteEnvelopes(
-      coupleId,
-      (items) => {
-        setLoveNoteEnvelopes(items);
-        setNotesLoading(false);
-      },
-      (err) => {
-        setNotesLoading(false);
-        handleErr(err);
-      }
+    const unsubNotes = registerCoupleUnsub(
+      subscribeLoveNoteEnvelopes(
+        coupleId,
+        (items) => {
+          setLoveNoteEnvelopes(items);
+          setNotesLoading(false);
+        },
+        (err) => {
+          setNotesLoading(false);
+          handleErr(err);
+        }
+      )
     );
 
-    const unsubMemories = subscribeMemories(
-      coupleId,
-      (items) => {
-        setMemories(items);
-        setMemoriesLoading(false);
-      },
-      (err) => {
-        setMemoriesLoading(false);
-        handleErr(err);
-      }
+    const unsubMemories = registerCoupleUnsub(
+      subscribeMemories(
+        coupleId,
+        (items) => {
+          setMemories(items);
+          setMemoriesLoading(false);
+        },
+        (err) => {
+          setMemoriesLoading(false);
+          handleErr(err);
+        }
+      )
     );
 
     return () => {
@@ -238,7 +310,22 @@ const WishbookApp: React.FC = () => {
       unsubNotes();
       unsubMemories();
     };
-  }, [authReady, firebaseUser, coupleId, showToast]);
+  }, [authReady, firebaseUser, coupleId, leavingCouple, registerCoupleUnsub, showToast]);
+
+  const handleLeaveSoloSpace = useCallback(async () => {
+    if (!firebaseUser || !couple) return;
+    leavingCoupleRef.current = true;
+    setLeavingCouple(true);
+    detachAllCoupleListeners();
+
+    try {
+      await leaveSoloCoupleSpace(firebaseUser.uid, couple.id);
+    } catch (err) {
+      leavingCoupleRef.current = false;
+      setLeavingCouple(false);
+      throw err;
+    }
+  }, [firebaseUser, couple, detachAllCoupleListeners]);
 
   const handleLogout = async () => {
     if (!auth) return;
@@ -398,6 +485,7 @@ const WishbookApp: React.FC = () => {
               currentUserProfile={currentUserProfile}
               partnerProfile={partnerProfile}
               couple={couple}
+              onLeaveSoloSpace={handleLeaveSoloSpace}
               onLogout={handleLogout}
             />
           )}
