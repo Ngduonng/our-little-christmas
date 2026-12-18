@@ -75,10 +75,13 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
       void upload(file);
       return;
     }
-    const droppedUrl = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
+    const droppedUrl = (event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain'))
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && !line.startsWith('#'));
     if (droppedUrl) {
       try {
-        const url = new URL(droppedUrl.trim());
+        const url = new URL(droppedUrl);
         if (url.protocol === 'https:' || url.protocol === 'http:') {
           onChange(url.href);
           showToast('Image link added. Check the preview before saving.');
