@@ -7,7 +7,6 @@ import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { APP_ASSETS } from '../constants/assets';
 import { getFriendlyErrorMessage, requireFirebase } from '../lib/firebase';
 import { ResilientImage } from './ResilientImage';
-import { SnowfallOverlay } from './SnowfallOverlay';
 import { useToast } from './ToastProvider';
 
 export const AuthScreen: React.FC = () => {
@@ -58,7 +57,6 @@ export const AuthScreen: React.FC = () => {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-x-clip bg-[#F8F0DF] px-4 py-10 sm:px-6">
-      <SnowfallOverlay />
 
       <div className="relative z-20 grid w-full max-w-5xl items-stretch overflow-hidden rounded-3xl border border-[#173D32]/12 bg-[#FCF8EF] shadow-xl lg:grid-cols-12">
         {/* Left editorial winter illustration */}

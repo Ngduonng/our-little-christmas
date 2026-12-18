@@ -15,6 +15,7 @@ import { SettingsView } from './components/SettingsView';
 import { SharedDreamsView } from './components/SharedDreamsView';
 import { IdleFrostOverlay } from './components/IdleFrostOverlay';
 import { SeasonalEffectsProvider } from './components/SeasonalEffectsProvider';
+import { SnowfallLayer } from './components/SnowfallLayer';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { WishlistView } from './components/WishlistView';
 import {
@@ -509,6 +510,7 @@ export default function App() {
       <ToastProvider>
         <SeasonalEffectsProvider>
           <WishbookApp />
+          <SnowfallLayer />
           <IdleFrostOverlay />
         </SeasonalEffectsProvider>
       </ToastProvider>

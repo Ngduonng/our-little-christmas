@@ -22,7 +22,6 @@ import {
   validateProfileInput,
 } from '../utils/wishbook';
 import { PartnerAvatar } from './ResilientImage';
-import { SnowfallOverlay } from './SnowfallOverlay';
 import { useToast } from './ToastProvider';
 
 interface OnboardingScreenProps {
@@ -134,7 +133,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#F8F0DF] px-4 py-8 sm:px-6 lg:py-12">
-      <SnowfallOverlay />
 
       <div className="relative z-20 mx-auto max-w-3xl">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#173D32]/12 pb-5">
