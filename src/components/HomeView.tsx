@@ -14,6 +14,7 @@ import { APP_ASSETS } from '../constants/assets';
 import type { AppTab, Couple, UserProfile } from '../types/models';
 import { getChristmasCountdown } from '../utils/wishbook';
 import { FairyLightsGarland } from './FairyLightsGarland';
+import { ChristmasTree3D } from './ChristmasTree3D';
 import { PartnerAvatar, ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -215,7 +216,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="pointer-events-none absolute right-1.5 bottom-1.5 z-10 h-3.5 w-3.5 rounded-br-sm border-r-2 border-b-2 border-[#D5B56E]"
                 />
 
-                <div className="overflow-hidden rounded-xl bg-[#FCF8EF]">
+                <div className="relative overflow-hidden rounded-xl bg-[#FCF8EF]">
                   <ResilientImage
                     src={APP_ASSETS.heroChristmasTree}
                     alt="Cozy watercolor Christmas tree adorned with champagne gold ribbons, dried oranges, fairy lights, and wrapped linen gifts"
@@ -223,6 +224,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     fallbackTitle="Our Little Christmas Wishbook"
                     className="aspect-[16/10] w-full object-cover lg:aspect-[16/11]"
                   />
+                  <ChristmasTree3D className="absolute right-3 bottom-3 z-10 h-28 w-24 drop-shadow-lg sm:h-40 sm:w-32" />
                 </div>
               </div>
 

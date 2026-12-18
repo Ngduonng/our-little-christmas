@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSeasonalEffects } from './SeasonalEffectsProvider';
 
 const BULBS = [
   { cx: 56, cy: 20, delay: '0s', duration: '3.6s' },

@@ -147,3 +147,5 @@
     opacity: 0.9;
   }
 }
+
+.seasonal-static,.seasonal-static * { animation:none!important; transition:none!important; }

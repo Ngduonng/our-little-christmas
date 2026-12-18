@@ -28,6 +28,7 @@ import {
   validateLoveNoteInput,
 } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { AnimatedEnvelope } from './AnimatedEnvelope';
 import { ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -647,8 +648,8 @@ export const LoveNotesView: React.FC<LoveNotesViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="font-serif-editorial mt-6 whitespace-pre-wrap text-xl leading-[36px] text-[#173D32]">
-                    {openedNote.content}
+                  <div className="mt-6">
+                    <AnimatedEnvelope title={openedNote.title} message={openedNote.content} open={envelopeStage === "revealed"} />
                   </div>
 
                   <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-[#173D32]/12 pt-5 text-xs text-[#49635A]">

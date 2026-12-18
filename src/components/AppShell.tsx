@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import type { AppTab, UserProfile } from '../types/models';
 import { PartnerAvatar } from './ResilientImage';
-import { SnowfallOverlay } from './SnowfallOverlay';
+import { SnowfallLayer } from './SnowfallLayer';
+import { useSeasonalEffects } from './SeasonalEffectsProvider';
 
 interface AppShellProps {
   activeTab: AppTab;
@@ -46,6 +47,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+  const { settings } = useSeasonalEffects();
 
   const navigate = (tab: AppTab) => {
     onSelectTab(tab);
@@ -61,7 +63,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#F8F0DF] text-[#173D32]">
-      <SnowfallOverlay />
+      {settings.enabled && settings.snowfall && !settings.reducedMotion && !prefersReducedMotion ? <SnowfallLayer /> : null}
 
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#173D32]/10 bg-[#FCF8EF]/92 backdrop-blur-md">

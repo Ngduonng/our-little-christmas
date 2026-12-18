@@ -13,6 +13,7 @@ import { OnboardingScreen } from './components/OnboardingScreen';
 import { SecretGiftsView } from './components/SecretGiftsView';
 import { SettingsView } from './components/SettingsView';
 import { SharedDreamsView } from './components/SharedDreamsView';
+import { SeasonalEffectsProvider } from './components/SeasonalEffectsProvider';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { WishlistView } from './components/WishlistView';
 import {
@@ -417,7 +418,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ToastProvider>
-        <WishbookApp />
+        <SeasonalEffectsProvider>
+          <WishbookApp />
+        </SeasonalEffectsProvider>
       </ToastProvider>
     </ErrorBoundary>
   );

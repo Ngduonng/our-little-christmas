@@ -30,6 +30,7 @@ import {
   validateSecretGiftInput,
 } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ChristmasGiftReveal } from './ChristmasGiftReveal';
 import { ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -443,6 +444,7 @@ export const SecretGiftsView: React.FC<SecretGiftsViewProps> = ({
               transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
               className="paper-card relative z-10 max-h-[90vh] w-full max-w-lg overflow-hidden rounded-3xl"
             >
+              <ChristmasGiftReveal active={isUnwrapped} />
               {/* Subtle Ribbon Unwrapping Overlay */}
               <AnimatePresence>
                 {!isUnwrapped ? (
