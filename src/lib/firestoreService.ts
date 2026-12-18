@@ -40,6 +40,11 @@ import { handleFirestoreError, requireFirebase } from './firebase';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
+function getTimestampMillis(ts: Timestamp | null | undefined): number {
+  if (!ts) return Number.MAX_SAFE_INTEGER;
+  return typeof ts.toMillis === 'function' ? ts.toMillis() : 0;
+}
+
 // ---------------------------------------------------------------------------
 // User Profile
 // ---------------------------------------------------------------------------
@@ -90,8 +95,9 @@ export async function createUserProfile(
 ): Promise<void> {
   const { db } = requireFirebase();
   const path = `users/${uid}`;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    await setDoc(doc(db, 'users', uid), {
+    const writePromise = setDoc(doc(db, 'users', uid), {
       displayName: input.displayName.trim(),
       nickname: input.nickname.trim(),
       avatarUrl: input.avatarUrl.trim(),
@@ -100,8 +106,20 @@ export async function createUserProfile(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(
+          new Error(
+            'Cloud Firestore did not acknowledge the write within 10 seconds. Please check your connection and Firestore security rules.'
+          )
+        );
+      }, 10000);
+    });
+    await Promise.race([writePromise, timeoutPromise]);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 
@@ -390,29 +408,30 @@ export function subscribeWishes(
   const q = query(
     collection(db, 'wishes'),
     where('coupleId', '==', coupleId),
-    orderBy('createdAt', 'desc'),
     limit(200)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const items: Wish[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          coupleId: d.coupleId,
-          ownerId: d.ownerId,
-          name: d.name ?? '',
-          description: d.description ?? '',
-          imageUrl: d.imageUrl ?? '',
-          productUrl: d.productUrl ?? '',
-          estimatedPrice: typeof d.estimatedPrice === 'number' ? d.estimatedPrice : 0,
-          category: (d.category as WishCategory) ?? 'Other',
-          priority: (d.priority as Priority) ?? 'Medium',
-          createdAt: d.createdAt ?? null,
-          updatedAt: d.updatedAt ?? null,
-        };
-      });
+      const items: Wish[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            coupleId: d.coupleId,
+            ownerId: d.ownerId,
+            name: d.name ?? '',
+            description: d.description ?? '',
+            imageUrl: d.imageUrl ?? '',
+            productUrl: d.productUrl ?? '',
+            estimatedPrice: typeof d.estimatedPrice === 'number' ? d.estimatedPrice : 0,
+            category: (d.category as WishCategory) ?? 'Other',
+            priority: (d.priority as Priority) ?? 'Medium',
+            createdAt: d.createdAt ?? null,
+            updatedAt: d.updatedAt ?? null,
+          };
+        })
+        .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
       onData(items);
     },
     (err) => {
@@ -633,29 +652,30 @@ export function subscribeSharedDreams(
   const q = query(
     collection(db, 'sharedDreams'),
     where('coupleId', '==', coupleId),
-    orderBy('createdAt', 'desc'),
     limit(200)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const items: SharedDream[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          coupleId: d.coupleId,
-          createdBy: d.createdBy,
-          title: d.title ?? '',
-          description: d.description ?? '',
-          imageUrl: d.imageUrl ?? '',
-          targetDate: d.targetDate ?? '',
-          priority: (d.priority as Priority) ?? 'Medium',
-          status: (d.status as DreamStatus) ?? 'Wishlist',
-          completedAt: d.completedAt ?? null,
-          createdAt: d.createdAt ?? null,
-          updatedAt: d.updatedAt ?? null,
-        };
-      });
+      const items: SharedDream[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            coupleId: d.coupleId,
+            createdBy: d.createdBy,
+            title: d.title ?? '',
+            description: d.description ?? '',
+            imageUrl: d.imageUrl ?? '',
+            targetDate: d.targetDate ?? '',
+            priority: (d.priority as Priority) ?? 'Medium',
+            status: (d.status as DreamStatus) ?? 'Wishlist',
+            completedAt: d.completedAt ?? null,
+            createdAt: d.createdAt ?? null,
+            updatedAt: d.updatedAt ?? null,
+          };
+        })
+        .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
       onData(items);
     },
     (err) => {
@@ -755,27 +775,28 @@ export function subscribeLoveNoteEnvelopes(
   const q = query(
     collection(db, 'loveNoteEnvelopes'),
     where('coupleId', '==', coupleId),
-    orderBy('createdAt', 'desc'),
     limit(200)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const items: LoveNoteEnvelope[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          coupleId: d.coupleId,
-          senderId: d.senderId,
-          recipientId: d.recipientId,
-          title: d.title ?? '',
-          unlockAt: d.unlockAt ?? null,
-          isRead: Boolean(d.isRead),
-          readAt: d.readAt ?? null,
-          createdAt: d.createdAt ?? null,
-          updatedAt: d.updatedAt ?? null,
-        };
-      });
+      const items: LoveNoteEnvelope[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            coupleId: d.coupleId,
+            senderId: d.senderId,
+            recipientId: d.recipientId,
+            title: d.title ?? '',
+            unlockAt: d.unlockAt ?? null,
+            isRead: Boolean(d.isRead),
+            readAt: d.readAt ?? null,
+            createdAt: d.createdAt ?? null,
+            updatedAt: d.updatedAt ?? null,
+          };
+        })
+        .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
       onData(items);
     },
     (err) => {
@@ -901,26 +922,30 @@ export function subscribeMemories(
   const q = query(
     collection(db, 'memories'),
     where('coupleId', '==', coupleId),
-    orderBy('memoryDate', 'desc'),
-    orderBy('createdAt', 'desc'),
     limit(200)
   );
   return onSnapshot(
     q,
     (snap) => {
-      const items: Memory[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          coupleId: d.coupleId,
-          createdBy: d.createdBy,
-          imageUrl: d.imageUrl ?? '',
-          caption: d.caption ?? '',
-          memoryDate: d.memoryDate ?? '',
-          createdAt: d.createdAt ?? null,
-          updatedAt: d.updatedAt ?? null,
-        };
-      });
+      const items: Memory[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            coupleId: d.coupleId,
+            createdBy: d.createdBy,
+            imageUrl: d.imageUrl ?? '',
+            caption: d.caption ?? '',
+            memoryDate: d.memoryDate ?? '',
+            createdAt: d.createdAt ?? null,
+            updatedAt: d.updatedAt ?? null,
+          };
+        })
+        .sort((a, b) => {
+          const dateCmp = (b.memoryDate || '').localeCompare(a.memoryDate || '');
+          if (dateCmp !== 0) return dateCmp;
+          return getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt);
+        });
       onData(items);
     },
     (err) => {

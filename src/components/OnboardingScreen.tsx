@@ -46,6 +46,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     profile?.partnerLabel ?? 'Him'
   );
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const [profileSubmitError, setProfileSubmitError] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Step 2: Couple Space
@@ -65,6 +66,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     setProfileErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
+    setProfileSubmitError(null);
     setSavingProfile(true);
     try {
       await createUserProfile(uid, {
@@ -75,7 +77,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
       });
       showToast('Profile saved. Now create or join your couple space.');
     } catch (err) {
-      showToast(getFriendlyErrorMessage(err), 'error');
+      const message = getFriendlyErrorMessage(err);
+      setProfileSubmitError(message);
+      showToast(message, 'error');
     } finally {
       setSavingProfile(false);
     }
@@ -264,6 +268,15 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   ))}
                 </div>
               </div>
+
+              {profileSubmitError ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#8B2838]/25 bg-[#8B2838]/8 px-4 py-3 text-sm text-[#8B2838]"
+                >
+                  {profileSubmitError}
+                </div>
+              ) : null}
 
               <button
                 type="submit"

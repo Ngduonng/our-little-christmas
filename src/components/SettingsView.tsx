@@ -191,10 +191,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <h2 className="font-serif-editorial mt-1 text-2xl font-semibold text-[#173D32]">Seasonal Effects</h2>
           <p className="mt-1 text-sm text-[#49635A]">Preferences are saved on this device. Music is opt-in.</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {([
             ['enabled','Enable Christmas Effects'],
             ['snowfall','Snowfall'],
+            ['idleFrost','Idle Window Frost (30s)'],
             ['music','Music'],
             ['reducedMotion','Reduced Motion'],
           ] as const).map(([key,label]) => (

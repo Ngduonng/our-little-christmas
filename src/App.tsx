@@ -13,6 +13,7 @@ import { OnboardingScreen } from './components/OnboardingScreen';
 import { SecretGiftsView } from './components/SecretGiftsView';
 import { SettingsView } from './components/SettingsView';
 import { SharedDreamsView } from './components/SharedDreamsView';
+import { IdleFrostOverlay } from './components/IdleFrostOverlay';
 import { SeasonalEffectsProvider } from './components/SeasonalEffectsProvider';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { WishlistView } from './components/WishlistView';
@@ -420,6 +421,7 @@ export default function App() {
       <ToastProvider>
         <SeasonalEffectsProvider>
           <WishbookApp />
+          <IdleFrostOverlay />
         </SeasonalEffectsProvider>
       </ToastProvider>
     </ErrorBoundary>

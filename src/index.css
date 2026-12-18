@@ -174,3 +174,175 @@
 .seasonal-static .love-letter-envelope { display:none; }
 
 .seasonal-page-hidden .seasonal-twinkle-lights span,.seasonal-page-hidden .christmas-tree-scene,.seasonal-page-hidden .tree-star,.seasonal-page-hidden .tree-star-glow,.seasonal-page-hidden .christmas-gift-sparkles i { animation-play-state:paused!important; }
+
+/* Progressive Idle Frost Window Overlay */
+.idle-frost-overlay {
+  --frost-p: 0;
+  transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1), transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.idle-frost-overlay.is-thawing {
+  opacity: 0;
+  transform: scale(1.025);
+}
+
+.idle-frost-overlay.is-reduced-motion {
+  transition: opacity 220ms ease-out;
+  transform: none;
+}
+
+/* Stage 1: Outer windowpane frost border creeps inward from all 4 edges */
+.idle-frost-edge-blur {
+  opacity: min(1, calc(var(--frost-p) * 1.35));
+  background:
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 32%,
+      rgba(198, 227, 247, 0.42) 68%,
+      rgba(232, 245, 255, 0.88) 100%
+    ),
+    linear-gradient(to bottom, rgba(224, 241, 254, 0.72) 0%, transparent 18%, transparent 82%, rgba(224, 241, 254, 0.72) 100%),
+    linear-gradient(to right, rgba(224, 241, 254, 0.64) 0%, transparent 15%, transparent 85%, rgba(224, 241, 254, 0.64) 100%);
+}
+
+/* Stage 2: Translucent winter glass mist closes softly across the pane */
+.idle-frost-inner-mist {
+  opacity: max(0, calc((var(--frost-p) - 0.16) * 1.2));
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(240, 248, 255, 0.36) 0%,
+    rgba(214, 235, 250, 0.56) 64%,
+    rgba(238, 248, 255, 0.8) 100%
+  );
+}
+
+/* Crisp icy inner frame without costly 120px software box-shadow blur */
+.idle-frost-rim {
+  opacity: var(--frost-p);
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  outline: 10px solid rgba(210, 235, 252, 0.42);
+  outline-offset: -12px;
+}
+
+.idle-frost-sheen {
+  opacity: calc(var(--frost-p) * 0.42);
+  background: linear-gradient(
+    118deg,
+    transparent 32%,
+    rgba(255, 255, 255, 0.36) 49%,
+    rgba(218, 238, 252, 0.14) 57%,
+    transparent 70%
+  );
+  animation: frost-sheen-glide 9s ease-in-out infinite;
+}
+
+.idle-frost-corner {
+  opacity: calc(0.2 + var(--frost-p) * 0.8);
+}
+
+.idle-frost-tier {
+  transform-origin: 0 0;
+  animation: frost-tier-grow 1.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.idle-frost-tier-1 {
+  animation-delay: 0.05s;
+}
+
+.idle-frost-tier-2 {
+  animation-delay: 0.55s;
+}
+
+.idle-frost-tier-3 {
+  animation-delay: 1.15s;
+}
+
+.idle-frost-sparkle {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.98) 0%, rgba(196, 228, 250, 0.72) 52%, transparent 100%);
+  opacity: 0;
+  animation-name: frost-glint;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.idle-frost-thaw-wave {
+  background: radial-gradient(
+    circle at var(--thaw-x, 50%) var(--thaw-y, 50%),
+    rgba(248, 240, 223, 0.78) 0%,
+    rgba(213, 181, 110, 0.34) 30%,
+    transparent 64%
+  );
+  animation: frost-thaw-ripple 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes frost-tier-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes frost-sheen-glide {
+  0%, 100% {
+    transform: translate3d(-24%, 0, 0);
+  }
+  50% {
+    transform: translate3d(24%, 0, 0);
+  }
+}
+
+@keyframes frost-glint {
+  0%, 100% {
+    opacity: 0.14;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.28);
+  }
+}
+
+@keyframes frost-thaw-ripple {
+  from {
+    opacity: 0.95;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+.idle-frost-overlay.is-reduced-motion .idle-frost-tier,
+.idle-frost-overlay.is-reduced-motion .idle-frost-sheen {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+.seasonal-page-hidden .idle-frost-sheen,
+.seasonal-page-hidden .idle-frost-sparkle {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idle-frost-tier,
+  .idle-frost-sheen,
+  .idle-frost-sparkle,
+  .idle-frost-thaw-wave {
+    animation: none;
+  }
+  .idle-frost-tier {
+    opacity: 1;
+    transform: none;
+  }
+}
+

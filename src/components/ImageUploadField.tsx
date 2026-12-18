@@ -30,7 +30,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   const [uploading, setUploading] = useState(false);
   const { showToast } = useToast();
 
-  useEffect(() => () => taskRef.current?.cancel(), []);
+  useEffect(() => () => { taskRef.current?.cancel(); }, []);
 
   const upload = async (file: File) => {
     if (!ACCEPTED_TYPES.includes(file.type)) {

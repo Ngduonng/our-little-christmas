@@ -3,10 +3,11 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 export interface SeasonalSettings {
   enabled: boolean;
   snowfall: boolean;
+  idleFrost: boolean;
   music: boolean;
   reducedMotion: boolean;
 }
-const DEFAULTS: SeasonalSettings = { enabled: true, snowfall: true, music: false, reducedMotion: false };
+const DEFAULTS: SeasonalSettings = { enabled: true, snowfall: true, idleFrost: true, music: false, reducedMotion: false };
 const Context = createContext<{ settings: SeasonalSettings; update: (patch: Partial<SeasonalSettings>) => void } | null>(null);
 
 export const SeasonalEffectsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
