@@ -28,6 +28,7 @@ import {
 } from '../types/models';
 import { formatDisplayDate, validateDreamInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { RomanticFireworks } from './RomanticFireworks';
 import { ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -213,6 +214,7 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
 
   return (
     <div className="space-y-8">
+      <RomanticFireworks active={!!celebrationTitle} />
       {/* Subtle Festive Ribbon Completion Celebration */}
       <AnimatePresence>
         {celebrationTitle ? (

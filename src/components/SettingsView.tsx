@@ -21,6 +21,7 @@ import { validateProfileInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PartnerAvatar } from './ResilientImage';
 import { useToast } from './ToastProvider';
+import { useSeasonalEffects } from './SeasonalEffectsProvider';
 
 interface SettingsViewProps {
   userEmail: string | null;
@@ -38,6 +39,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onLogout,
 }) => {
   const { showToast } = useToast();
+  const { settings, update } = useSeasonalEffects();
 
   const [displayName, setDisplayName] = useState(currentUserProfile.displayName);
   const [nickname, setNickname] = useState(currentUserProfile.nickname);
@@ -180,6 +182,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Sign Out
         </button>
       </header>
+
+      <section className="paper-card rounded-3xl p-6 sm:p-8">
+        <div className="mb-5">
+          <p className="text-xs font-semibold tracking-[.14em] text-[#8B2838] uppercase">A little winter magic</p>
+          <h2 className="font-serif-editorial mt-1 text-2xl font-semibold text-[#173D32]">Seasonal Effects</h2>
+          <p className="mt-1 text-sm text-[#49635A]">Preferences are saved on this device. Music is opt-in.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {([
+            ['enabled','Enable Christmas Effects'],
+            ['snowfall','Snowfall'],
+            ['music','Music'],
+            ['reducedMotion','Reduced Motion'],
+          ] as const).map(([key,label]) => (
+            <label key={key} className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#173D32]/10 bg-white/80 px-4 py-3 text-sm font-medium text-[#173D32]">
+              <span>{label}</span>
+              <input type="checkbox" checked={settings[key]} onChange={(event) => update({ [key]: event.target.checked })} className="h-4 w-4 accent-[#8B2838]" />
+            </label>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Profile Form */}
