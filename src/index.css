@@ -148,4 +148,27 @@
   }
 }
 
+/* Lightweight seasonal details */
+.seasonal-twinkle-lights { display:flex; align-items:center; justify-content:space-around; }
+.seasonal-twinkle-lights span { width:6px;height:6px;border-radius:50%;background:#F1D58D;box-shadow:0 0 10px #D5B56E;animation:seasonal-twinkle 2.8s ease-in-out infinite;animation-delay:var(--light-delay); }
+@keyframes seasonal-twinkle { 0%,100%{opacity:.55;transform:scale(.85)}50%{opacity:1;transform:scale(1.18)} }
+.christmas-tree-scene { aspect-ratio:3/4; perspective:800px; filter:drop-shadow(0 8px 18px rgba(16,43,35,.28)); animation:tree-drift 7s ease-in-out infinite; transform-origin:bottom center; }
+.christmas-tree-scene svg { overflow:visible; }
+.tree-star { transform-box:fill-box;transform-origin:center;animation:star-pulse 2.8s ease-in-out infinite; }
+.tree-star-glow { animation:star-glow 2.8s ease-in-out infinite; }
+.tree-ornament { filter:drop-shadow(0 0 4px rgba(213,181,110,.7)); }
+@keyframes tree-drift { 0%,100%{transform:rotateY(-2deg) translateY(0)}50%{transform:rotateY(2deg) translateY(-3px)} }
+@keyframes star-pulse { 0%,100%{transform:scale(.95)}50%{transform:scale(1.12)} }
+@keyframes star-glow { 0%,100%{opacity:.6}50%{opacity:1} }
+.love-letter-reveal { position:relative; }
+.love-letter-paper { position:relative; z-index:1; transform:translateY(16px);opacity:.2;transition:transform .65s cubic-bezier(.2,.8,.2,1),opacity .4s ease; }
+.love-letter-reveal.is-open .love-letter-paper { transform:translateY(0);opacity:1; }
+.love-letter-envelope { height:36px;margin:0 auto -16px;max-width:88%;position:relative;z-index:2;border-radius:8px 8px 4px 4px;background:linear-gradient(145deg,#E7D8B9,#F8F0DF);box-shadow:0 5px 16px rgba(23,61,50,.1);transition:transform .5s ease,opacity .35s ease; }
+.love-letter-envelope span { position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);color:#8B2838;font-size:20px; }
+.love-letter-reveal.is-open .love-letter-envelope { transform:translateY(-28px) scale(.96);opacity:0; }
+.christmas-gift-sparkles i { position:absolute;left:calc(8% + var(--spark-index)*7.4%);top:55%;width:5px;height:5px;border-radius:50%;background:#F1D58D;box-shadow:0 0 10px #D5B56E;animation:gift-sparkle .9s ease-out both;animation-delay:calc(var(--spark-index)*35ms); }
+@keyframes gift-sparkle { from{opacity:0;transform:translateY(18px) scale(.3)}35%{opacity:1}to{opacity:0;transform:translateY(-70px) scale(.7)} }
+@media (prefers-reduced-motion:reduce) { .seasonal-twinkle-lights span,.christmas-tree-scene,.tree-star,.tree-star-glow,.tree-ornament,.christmas-gift-sparkles i { animation:none!important; } .love-letter-paper,.love-letter-envelope { transition:none!important; } }
+
 .seasonal-static,.seasonal-static * { animation:none!important; transition:none!important; }
+.seasonal-static .love-letter-envelope { display:none; }
