@@ -19,6 +19,7 @@ import {
 import type { Couple, Invitation, PartnerLabel, UserProfile } from '../types/models';
 import { validateProfileInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ImageUploadField } from './ImageUploadField';
 import { PartnerAvatar } from './ResilientImage';
 import { useToast } from './ToastProvider';
 import { useSeasonalEffects } from './SeasonalEffectsProvider';
@@ -44,6 +45,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [displayName, setDisplayName] = useState(currentUserProfile.displayName);
   const [nickname, setNickname] = useState(currentUserProfile.nickname);
   const [avatarUrl, setAvatarUrl] = useState(currentUserProfile.avatarUrl);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [partnerLabel, setPartnerLabel] = useState<PartnerLabel>(
     currentUserProfile.partnerLabel
   );
@@ -265,6 +267,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div>
+              <ImageUploadField coupleId={couple.id} uid={currentUserProfile.uid} onChange={setAvatarUrl} onUploadingChange={setAvatarUploading} disabled={saving} />
               <label htmlFor="set-avatar" className="block text-xs font-semibold text-[#173D32]">
                 Avatar URL
               </label>
@@ -303,7 +306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || avatarUploading}
               className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#173D32] px-6 py-2.5 text-sm font-semibold text-[#F8F0DF] transition-colors hover:bg-[#102B23] disabled:opacity-60"
             >
               {saving ? (

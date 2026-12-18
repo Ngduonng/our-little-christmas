@@ -11,6 +11,7 @@ import {
 import type { Memory, UserProfile } from '../types/models';
 import { formatDisplayDate, validateMemoryInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ImageUploadField } from './ImageUploadField';
 import { ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -38,6 +39,7 @@ export const MemoriesView: React.FC<MemoriesViewProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMemory, setEditingMemory] = useState<Memory | null>(null);
   const [imageUrl, setImageUrl] = useState('');
+  const [imageUploading, setImageUploading] = useState(false);
   const [caption, setCaption] = useState('');
   const [memoryDate, setMemoryDate] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -341,6 +343,7 @@ export const MemoriesView: React.FC<MemoriesViewProps> = ({
 
               <form onSubmit={handleSave} className="mt-5 space-y-4" noValidate>
                 <div>
+                  <ImageUploadField coupleId={coupleId} uid={currentUserProfile.uid} onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={saving} />
                   <label htmlFor="mem-url" className="block text-xs font-semibold text-[#173D32]">
                     Photo URL *
                   </label>
@@ -413,7 +416,7 @@ export const MemoriesView: React.FC<MemoriesViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={saving}
+                    disabled={saving || imageUploading}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#173D32] px-5 py-2 text-sm font-semibold text-[#F8F0DF] hover:bg-[#102B23] disabled:opacity-60"
                   >
                     {saving ? (

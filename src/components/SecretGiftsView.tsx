@@ -31,6 +31,7 @@ import {
 } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ChristmasGiftReveal } from './ChristmasGiftReveal';
+import { ImageUploadField } from './ImageUploadField';
 import { ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -86,6 +87,7 @@ export const SecretGiftsView: React.FC<SecretGiftsViewProps> = ({
   const [editingGift, setEditingGift] = useState<SecretGift | null>(null);
   const [giftName, setGiftName] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageUploading, setImageUploading] = useState(false);
   const [productUrl, setProductUrl] = useState('');
   const [personalNote, setPersonalNote] = useState('');
   const [plannedBudget, setPlannedBudget] = useState('');
@@ -700,6 +702,7 @@ export const SecretGiftsView: React.FC<SecretGiftsViewProps> = ({
                 </div>
 
                 <div>
+                  <ImageUploadField coupleId={coupleId} uid={uid} visibility="private" onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={saving} />
                   <label htmlFor="sg-img" className="block text-xs font-semibold text-[#173D32]">
                     Image URL (Optional)
                   </label>
@@ -755,7 +758,7 @@ export const SecretGiftsView: React.FC<SecretGiftsViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={saving}
+                    disabled={saving || imageUploading}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#8B2838] px-5 py-2 text-sm font-semibold text-white hover:bg-[#74202E] disabled:opacity-60"
                   >
                     {saving ? (

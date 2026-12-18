@@ -29,6 +29,7 @@ import {
 import { formatDisplayDate, validateDreamInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
 import { RomanticFireworks } from './RomanticFireworks';
+import { ImageUploadField } from './ImageUploadField';
 import { ResilientImage } from './ResilientImage';
 import { useToast } from './ToastProvider';
 
@@ -59,6 +60,7 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageUploading, setImageUploading] = useState(false);
   const [targetDate, setTargetDate] = useState('');
   const [priority, setPriority] = useState<Priority>('Medium');
   const [status, setStatus] = useState<DreamStatus>('Wishlist');
@@ -608,6 +610,7 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
                 </div>
 
                 <div>
+                  <ImageUploadField coupleId={coupleId} uid={currentUserProfile.uid} onChange={setImageUrl} onUploadingChange={setImageUploading} disabled={saving} />
                   <label htmlFor="dream-img" className="block text-xs font-semibold text-[#173D32]">
                     Inspiration Photo URL (Optional)
                   </label>
@@ -646,7 +649,7 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={saving}
+                    disabled={saving || imageUploading}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#173D32] px-5 py-2 text-sm font-semibold text-[#F8F0DF] hover:bg-[#102B23] disabled:opacity-60"
                   >
                     {saving ? (
