@@ -299,6 +299,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onUploadingChange={setAvatarUploading}
                 disabled={saving}
                 maxDimension={360}
+                cropShape="round"
+                aspectPreset="1:1"
+                allowAspectSwitch={false}
               />
               {errors.avatarUrl ? (
                 <p className="mt-1 text-xs text-[#8B2838]">{errors.avatarUrl}</p>

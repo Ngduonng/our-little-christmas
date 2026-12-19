@@ -146,3 +146,102 @@ export async function compressImageFileToDataUrl(
 
   throw new Error('This image is still too large after compression. Please try a smaller photo.');
 }
+
+export interface CroppedImageOptions {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  rotation?: 0 | 90 | 180 | 270;
+  maxDimension?: number;
+  maxDataUrlLength?: number;
+  onProgress?: (percent: number) => void;
+}
+
+/**
+ * Renders a user-cropped (and optionally rotated) region of an image element into a compact
+ * WebP/JPEG data URL sized to fit safely inside Cloud Firestore documents.
+ */
+export async function compressCroppedImageToDataUrl(
+  img: HTMLImageElement,
+  options: CroppedImageOptions
+): Promise<string> {
+  const maxDimension = options.maxDimension ?? 960;
+  const maxLength = options.maxDataUrlLength ?? MAX_IMAGE_DATA_URL_LENGTH;
+  const rotation = options.rotation ?? 0;
+
+  options.onProgress?.(25);
+
+  const naturalW = img.naturalWidth || img.width;
+  const naturalH = img.naturalHeight || img.height;
+  if (naturalW <= 0 || naturalH <= 0) {
+    throw new Error('Could not read image dimensions.');
+  }
+
+  // Pre-orient source image when rotated so (sx, sy, sw, sh) map directly to upright pixels
+  let drawSource: HTMLImageElement | HTMLCanvasElement = img;
+  if (rotation !== 0) {
+    const rotCanvas = document.createElement('canvas');
+    const swapped = rotation === 90 || rotation === 270;
+    rotCanvas.width = swapped ? naturalH : naturalW;
+    rotCanvas.height = swapped ? naturalW : naturalH;
+    const rotCtx = rotCanvas.getContext('2d');
+    if (!rotCtx) {
+      throw new Error('Image cropping is not supported in this browser.');
+    }
+    rotCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+    rotCtx.rotate((rotation * Math.PI) / 180);
+    rotCtx.drawImage(img, -naturalW / 2, -naturalH / 2);
+    drawSource = rotCanvas;
+  }
+
+  options.onProgress?.(55);
+
+  const dimensionSteps = [maxDimension, Math.min(maxDimension, 720), Math.min(maxDimension, 520)];
+  const qualitySteps = [0.84, 0.74, 0.62, 0.48];
+  let bestCandidate = '';
+
+  for (const dim of dimensionSteps) {
+    const { width, height } = fitImageDimensions(options.sw, options.sh, dim);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Image compression is not supported in this browser.');
+    }
+
+    ctx.fillStyle = '#FCF8EF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      drawSource,
+      options.sx,
+      options.sy,
+      options.sw,
+      options.sh,
+      0,
+      0,
+      width,
+      height
+    );
+
+    for (const quality of qualitySteps) {
+      const candidate = encodeCanvas(canvas, 'image/webp', quality);
+      bestCandidate = candidate;
+      if (candidate.length <= maxLength && isValidImageDataUrl(candidate)) {
+        options.onProgress?.(100);
+        return candidate;
+      }
+    }
+  }
+
+  if (bestCandidate && bestCandidate.length <= 450_000 && isValidImageDataUrl(bestCandidate)) {
+    options.onProgress?.(100);
+    return bestCandidate;
+  }
+
+  throw new Error('This cropped image is still too large after compression. Please try zooming or choosing a smaller photo.');
+}
+
