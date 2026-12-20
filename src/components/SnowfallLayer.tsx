@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { useReducedMotion } from 'framer-motion';
 import {
   createSnowfield,
+  getSnowfallMotionProfile,
   shouldRenderSnowfall,
   stepSnowflake,
   type SnowflakeKind,
@@ -151,15 +151,13 @@ function buildCrystalSprites(): SpriteMap {
 
 export const SnowfallLayer: React.FC = () => {
   const { settings } = useSeasonalEffects();
-  const prefersReducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const active = shouldRenderSnowfall({
     enabled: settings.enabled,
     snowfall: settings.snowfall,
-    reducedMotion: settings.reducedMotion,
-    systemReducedMotion: Boolean(prefersReducedMotion),
   });
+  const calmMode = settings.reducedMotion;
 
   useEffect(() => {
     if (!active) return;
@@ -168,6 +166,7 @@ export const SnowfallLayer: React.FC = () => {
     const ctx = canvas?.getContext('2d', { alpha: true });
     if (!canvas || !ctx) return;
 
+    const motionProfile = getSnowfallMotionProfile(calmMode);
     const sprites = buildCrystalSprites();
     let width = 0;
     let height = 0;
@@ -185,7 +184,7 @@ export const SnowfallLayer: React.FC = () => {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      flakes = createSnowfield(width, height);
+      flakes = createSnowfield(width, height, Math.random, motionProfile.countScale);
     };
 
     const draw = (now: number) => {
@@ -203,7 +202,7 @@ export const SnowfallLayer: React.FC = () => {
 
       for (let i = 0; i < flakes.length; i += 1) {
         const flake = flakes[i];
-        stepSnowflake(flake, dtSec, wind, elapsedSec, width, height);
+        stepSnowflake(flake, dtSec, wind, elapsedSec, width, height, Math.random, motionProfile);
 
         const sprite = sprites[flake.kind];
         const drawSize = flake.size * 1.35;
@@ -248,14 +247,18 @@ export const SnowfallLayer: React.FC = () => {
     start();
 
     window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('focus', start);
+    window.addEventListener('pageshow', start);
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       stop();
       window.removeEventListener('resize', resize);
+      window.removeEventListener('focus', start);
+      window.removeEventListener('pageshow', start);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [active]);
+  }, [active, calmMode]);
 
   if (!active) return null;
 

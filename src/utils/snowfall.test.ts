@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createSnowfield,
+  getSnowfallMotionProfile,
   getSnowflakeCount,
   shouldRenderSnowfall,
   stepSnowflake,
@@ -15,52 +16,20 @@ function makeDeterministicRng(seed = 42): () => number {
   };
 }
 
-test('shouldRenderSnowfall respects global effects, snowfall, and reduced motion flags', () => {
-  assert.equal(
-    shouldRenderSnowfall({
-      enabled: true,
-      snowfall: true,
-      reducedMotion: false,
-      systemReducedMotion: false,
-    }),
-    true
-  );
-  assert.equal(
-    shouldRenderSnowfall({
-      enabled: false,
-      snowfall: true,
-      reducedMotion: false,
-      systemReducedMotion: false,
-    }),
-    false
-  );
-  assert.equal(
-    shouldRenderSnowfall({
-      enabled: true,
-      snowfall: false,
-      reducedMotion: false,
-      systemReducedMotion: false,
-    }),
-    false
-  );
-  assert.equal(
-    shouldRenderSnowfall({
-      enabled: true,
-      snowfall: true,
-      reducedMotion: true,
-      systemReducedMotion: false,
-    }),
-    false
-  );
-  assert.equal(
-    shouldRenderSnowfall({
-      enabled: true,
-      snowfall: true,
-      reducedMotion: false,
-      systemReducedMotion: true,
-    }),
-    false
-  );
+test('shouldRenderSnowfall respects explicit enabled and snowfall settings without hidden OS suppression', () => {
+  assert.equal(shouldRenderSnowfall({ enabled: true, snowfall: true }), true);
+  assert.equal(shouldRenderSnowfall({ enabled: false, snowfall: true }), false);
+  assert.equal(shouldRenderSnowfall({ enabled: true, snowfall: false }), false);
+  assert.equal(shouldRenderSnowfall({ enabled: false, snowfall: false }), false);
+});
+
+test('getSnowfallMotionProfile calms speed and count when reducedMotion is enabled', () => {
+  const normal = getSnowfallMotionProfile(false);
+  const calm = getSnowfallMotionProfile(true);
+  assert.equal(normal.speedScale, 1);
+  assert.ok(calm.speedScale > 0 && calm.speedScale < normal.speedScale);
+  assert.ok(calm.countScale > 0 && calm.countScale < normal.countScale);
+  assert.ok(getSnowflakeCount(1440, calm.countScale) < getSnowflakeCount(1440, normal.countScale));
 });
 
 test('getSnowflakeCount scales comfortably for mobile, tablet, and desktop viewports', () => {

@@ -13,7 +13,9 @@ import {
   isLoveNoteLocked,
   isValidInviteCodeFormat,
   normalizeInviteCode,
+  parseVndInput,
   summarizeSecretGifts,
+  summarizeSharedDreams,
   validateDreamInput,
   validateLoveNoteInput,
   validateMemoryInput,
@@ -229,4 +231,74 @@ test('joinCoupleWithCode does not read coupleRef before joining (respects member
   const joinBlock = joinBlockMatch[0].replace(/\/\/.*$/gm, '');
   assert.equal(joinBlock.includes('tx.get(coupleRef)'), false);
   assert.match(joinBlock, /memberIds:\s*\[\s*invite\.createdBy\s*,\s*uid\s*\]/);
+});
+
+test('parseVndInput handles plain digits, formatted VND strings, empty strings, and invalid inputs', () => {
+  assert.equal(parseVndInput(''), 0);
+  assert.equal(parseVndInput('   '), 0);
+  assert.equal(parseVndInput('2500000'), 2500000);
+  assert.equal(parseVndInput('2.500.000'), 2500000);
+  assert.equal(parseVndInput('1,200,000 ₫'), 1200000);
+  assert.equal(parseVndInput(850000), 850000);
+  assert.equal(Number.isNaN(parseVndInput('-50000')), true);
+  assert.equal(Number.isNaN(parseVndInput('abc')), true);
+});
+
+test('summarizeSharedDreams tracks Planned and Completed shared spending while excluding Wishlist', () => {
+  const dreams = [
+    { id: '1', status: 'Wishlist' as const, cost: 900000 },
+    { id: '2', status: 'Planned' as const, cost: 2500000 },
+    { id: '3', status: 'Planned' as const, cost: 0 },
+    { id: '4', status: 'Planned' as const, cost: 1500000 },
+    { id: '5', status: 'Completed' as const, cost: 3200000 },
+  ];
+
+  const { filtered, summary } = summarizeSharedDreams(dreams, 'Planned');
+  assert.equal(filtered.length, 3);
+  assert.equal(summary.totalCount, 5);
+  assert.deepEqual(summary.countsByStatus, { Wishlist: 1, Planned: 3, Completed: 1 });
+  assert.equal(summary.plannedSpent, 4000000);
+  assert.equal(summary.completedSpent, 3200000);
+  assert.equal(summary.totalTogetherSpent, 7200000);
+  assert.equal(summary.plannedWithCostCount, 2);
+  assert.equal(summary.completedWithCostCount, 1);
+});
+
+test('validateDreamInput validates optional VND cost and firestore.rules allows sharedDreams cost updates', () => {
+  assert.deepEqual(
+    validateDreamInput({
+      title: 'Winter Cabin in Da Lat',
+      description: '',
+      imageUrl: '',
+      targetDate: '2026-12-24',
+      status: 'Planned',
+      cost: '2.500.000',
+    }),
+    {}
+  );
+  assert.ok(
+    validateDreamInput({
+      title: 'Winter Cabin in Da Lat',
+      description: '',
+      imageUrl: '',
+      targetDate: '',
+      status: 'Planned',
+      cost: '-1000',
+    }).cost
+  );
+  assert.ok(
+    validateDreamInput({
+      title: 'Winter Cabin in Da Lat',
+      description: '',
+      imageUrl: '',
+      targetDate: '',
+      status: 'Planned',
+      cost: 'not-a-price',
+    }).cost
+  );
+
+  const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+  const rules = fs.readFileSync(rulesPath, 'utf8');
+  assert.match(rules, /function isValidSharedDream[\s\S]*'cost'/);
+  assert.match(rules, /match \/sharedDreams\/\{dreamId\}[\s\S]*affectedKeys\(\)\.hasOnly\([\s\S]*'cost'/);
 });

@@ -19,24 +19,47 @@ export interface SnowflakeParticle {
 export interface SnowfallToggleState {
   enabled: boolean;
   snowfall: boolean;
-  reducedMotion: boolean;
-  systemReducedMotion: boolean;
+}
+
+export interface SnowfallMotionProfile {
+  countScale: number;
+  speedScale: number;
+  swayScale: number;
+  spinScale: number;
 }
 
 export function shouldRenderSnowfall(state: SnowfallToggleState): boolean {
-  return (
-    state.enabled &&
-    state.snowfall &&
-    !state.reducedMotion &&
-    !state.systemReducedMotion
-  );
+  return state.enabled && state.snowfall;
 }
 
-export function getSnowflakeCount(viewportWidth: number): number {
-  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return 32;
-  if (viewportWidth < 640) return 30;
-  if (viewportWidth < 1024) return 44;
-  return 60;
+export function getSnowfallMotionProfile(calm: boolean): SnowfallMotionProfile {
+  if (calm) {
+    return {
+      countScale: 0.65,
+      speedScale: 0.48,
+      swayScale: 0.38,
+      spinScale: 0.25,
+    };
+  }
+  return {
+    countScale: 1,
+    speedScale: 1,
+    swayScale: 1,
+    spinScale: 1,
+  };
+}
+
+export function getSnowflakeCount(viewportWidth: number, countScale = 1): number {
+  const safeScale = Number.isFinite(countScale) && countScale > 0 ? countScale : 1;
+  let base = 60;
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+    base = 32;
+  } else if (viewportWidth < 640) {
+    base = 30;
+  } else if (viewportWidth < 1024) {
+    base = 44;
+  }
+  return Math.max(12, Math.round(base * safeScale));
 }
 
 function pickDepth(index: number, total: number): SnowflakeDepth {
@@ -78,7 +101,7 @@ export function createSnowflake(
           speedSpan: 15,
           swayMin: 6,
           swaySpan: 10,
-          alphaMin: 0.52,
+          alphaMin: 0.55,
           alphaSpan: 0.2,
           spinMax: 0.35,
         }
@@ -90,7 +113,7 @@ export function createSnowflake(
             speedSpan: 20,
             swayMin: 12,
             swaySpan: 14,
-            alphaMin: 0.7,
+            alphaMin: 0.72,
             alphaSpan: 0.2,
             spinMax: 0.55,
           }
@@ -101,7 +124,7 @@ export function createSnowflake(
             speedSpan: 24,
             swayMin: 16,
             swaySpan: 18,
-            alphaMin: 0.8,
+            alphaMin: 0.82,
             alphaSpan: 0.16,
             spinMax: 0.72,
           };
@@ -125,9 +148,10 @@ export function createSnowflake(
 export function createSnowfield(
   width: number,
   height: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  countScale = 1
 ): SnowflakeParticle[] {
-  const total = getSnowflakeCount(width);
+  const total = getSnowflakeCount(width, countScale);
   return Array.from({ length: total }, (_, index) =>
     createSnowflake(width, height, index, total, rng)
   );
@@ -140,16 +164,19 @@ export function stepSnowflake(
   elapsedSec: number,
   width: number,
   height: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  motion: SnowfallMotionProfile = { countScale: 1, speedScale: 1, swayScale: 1, spinScale: 1 }
 ): void {
   const safeDt = Math.max(0, Math.min(dtSec, 0.05));
   const swayVelocity =
-    Math.sin(elapsedSec * flake.swayFreq + flake.swayPhase) * flake.swayAmplitude;
+    Math.sin(elapsedSec * flake.swayFreq + flake.swayPhase) *
+    flake.swayAmplitude *
+    motion.swayScale;
   const windFactor = flake.depth === 'far' ? 0.55 : flake.depth === 'mid' ? 0.85 : 1.15;
 
-  flake.y += flake.speedY * safeDt;
-  flake.x += (swayVelocity + windPxPerSec * windFactor) * safeDt;
-  flake.angle += flake.spin * safeDt;
+  flake.y += flake.speedY * motion.speedScale * safeDt;
+  flake.x += (swayVelocity + windPxPerSec * windFactor * motion.swayScale) * safeDt;
+  flake.angle += flake.spin * motion.spinScale * safeDt;
 
   const margin = flake.size + 8;
   if (flake.y > height + margin) {

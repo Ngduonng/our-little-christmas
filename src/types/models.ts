@@ -85,6 +85,8 @@ export interface UserProfile {
   avatarUrl: string;
   partnerLabel: PartnerLabel;
   coupleId: string | null;
+  reminderEmail?: string;
+  dreamRemindersEnabled?: boolean;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -95,6 +97,7 @@ export interface Couple {
   createdBy: string;
   lastUsedInviteCode: string | null;
   activeInviteCode: string | null;
+  reminderDaysBefore?: number[];
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -145,6 +148,21 @@ export interface SecretGift {
   updatedAt: Timestamp | null;
 }
 
+export type ExpenseBeneficiary = 'Him' | 'Her' | 'Both';
+
+export const EXPENSE_BENEFICIARIES: ExpenseBeneficiary[] = ['Him', 'Her', 'Both'];
+
+export interface DreamExpense {
+  id: string;
+  title: string;
+  amount: number;
+  paidBy: PartnerLabel;
+  forWhom: ExpenseBeneficiary;
+  date: string;
+  note: string;
+  createdAtMs: number;
+}
+
 export interface SharedDream {
   id: string;
   coupleId: string;
@@ -155,7 +173,54 @@ export interface SharedDream {
   targetDate: string;
   priority: Priority;
   status: DreamStatus;
+  cost: number;
+  expenses: DreamExpense[];
   completedAt: Timestamp | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type ActivityCategory =
+  | 'Attraction'
+  | 'Food'
+  | 'Transport'
+  | 'Accommodation'
+  | 'Shopping'
+  | 'Entertainment'
+  | 'Other';
+
+export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
+  'Attraction',
+  'Food',
+  'Transport',
+  'Accommodation',
+  'Shopping',
+  'Entertainment',
+  'Other',
+];
+
+export type ActivityStatus = 'Planned' | 'Done' | 'Skipped';
+
+export const ACTIVITY_STATUSES: ActivityStatus[] = ['Planned', 'Done', 'Skipped'];
+
+export interface SharedDreamActivity {
+  id: string;
+  dreamId: string;
+  coupleId: string;
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  category: ActivityCategory;
+  locationName: string;
+  address: string;
+  mapsUrl: string;
+  notes: string;
+  estimatedCost: number;
+  currencyCode: string;
+  status: ActivityStatus;
+  sortOrder: number;
+  createdBy: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

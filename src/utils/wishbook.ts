@@ -65,6 +65,25 @@ export function formatVnd(amount: number): string {
   return `${formatted} ₫`;
 }
 
+/**
+ * Parses a VND numeric input string (allowing spaces, dots, or commas as thousand separators).
+ * Returns 0 for empty input, or NaN for negative / invalid text.
+ */
+export function parseVndInput(raw: string | number | undefined): number {
+  if (raw === undefined || raw === null) return 0;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.round(raw) : Number.NaN;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  if (trimmed.startsWith('-')) return Number.NaN;
+  // Strip currency symbol and common thousand separators (dots, commas, spaces)
+  const cleaned = trimmed.replace(/[₫\s.,]/g, '');
+  if (!/^\d+$/.test(cleaned)) return Number.NaN;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? Math.round(num) : Number.NaN;
+}
+
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /**
@@ -189,6 +208,69 @@ export function summarizeSecretGifts<T extends SummarizableSecretGift>(
       filteredPlannedBudget,
       countsByStatus,
       totalCount: gifts.length,
+    },
+  };
+}
+
+export interface SummarizableSharedDream {
+  status: DreamStatus;
+  cost: number;
+}
+
+export interface SharedDreamsSummary {
+  totalCount: number;
+  countsByStatus: Record<DreamStatus, number>;
+  plannedSpent: number;
+  completedSpent: number;
+  totalTogetherSpent: number;
+  plannedWithCostCount: number;
+  completedWithCostCount: number;
+}
+
+/**
+ * Computes Shared Dreams counts and combined couple spending across Planned and Completed stages.
+ * Wishlist items are excluded from spending totals until moved to Planned or Completed.
+ */
+export function summarizeSharedDreams<T extends SummarizableSharedDream>(
+  dreams: T[],
+  statusFilter: DreamStatus | 'All'
+): { filtered: T[]; summary: SharedDreamsSummary } {
+  const countsByStatus: Record<DreamStatus, number> = {
+    Wishlist: 0,
+    Planned: 0,
+    Completed: 0,
+  };
+
+  let plannedSpent = 0;
+  let completedSpent = 0;
+  let plannedWithCostCount = 0;
+  let completedWithCostCount = 0;
+
+  for (const dream of dreams) {
+    countsByStatus[dream.status] += 1;
+    const safeCost = Number.isFinite(dream.cost) && dream.cost > 0 ? Math.round(dream.cost) : 0;
+    if (dream.status === 'Planned') {
+      plannedSpent += safeCost;
+      if (safeCost > 0) plannedWithCostCount += 1;
+    } else if (dream.status === 'Completed') {
+      completedSpent += safeCost;
+      if (safeCost > 0) completedWithCostCount += 1;
+    }
+  }
+
+  const filtered =
+    statusFilter === 'All' ? dreams : dreams.filter((dream) => dream.status === statusFilter);
+
+  return {
+    filtered,
+    summary: {
+      totalCount: dreams.length,
+      countsByStatus,
+      plannedSpent,
+      completedSpent,
+      totalTogetherSpent: plannedSpent + completedSpent,
+      plannedWithCostCount,
+      completedWithCostCount,
     },
   };
 }
@@ -398,8 +480,9 @@ export function validateDreamInput(input: {
   imageUrl: string;
   targetDate: string;
   status: DreamStatus;
-}): ValidationErrors<'title' | 'description' | 'imageUrl' | 'targetDate'> {
-  const errors: ValidationErrors<'title' | 'description' | 'imageUrl' | 'targetDate'> = {};
+  cost?: string | number;
+}): ValidationErrors<'title' | 'description' | 'imageUrl' | 'targetDate' | 'cost'> {
+  const errors: ValidationErrors<'title' | 'description' | 'imageUrl' | 'targetDate' | 'cost'> = {};
   const title = input.title.trim();
   if (!title) errors.title = 'Please name your shared dream.';
   else if (title.length > 140) errors.title = 'Title must be 140 characters or fewer.';
@@ -415,6 +498,13 @@ export function validateDreamInput(input: {
 
   if (!isValidDateInput(input.targetDate)) {
     errors.targetDate = 'Please choose a valid target date.';
+  }
+
+  if (input.cost !== undefined && String(input.cost).trim() !== '') {
+    const parsedCost = parseVndInput(input.cost);
+    if (!Number.isFinite(parsedCost) || parsedCost < 0 || parsedCost > 100_000_000_000) {
+      errors.cost = 'Please enter a valid cost in VND (0 or higher).';
+    }
   }
 
   return errors;

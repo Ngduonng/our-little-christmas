@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -19,7 +20,10 @@ import {
 } from 'firebase/firestore';
 import {
   OperationType,
+  type ActivityCategory,
+  type ActivityStatus,
   type Couple,
+  type DreamExpense,
   type DreamStatus,
   type Invitation,
   type LoveNote,
@@ -30,11 +34,22 @@ import {
   type SecretGift,
   type SecretGiftStatus,
   type SharedDream,
+  type SharedDreamActivity,
   type UserProfile,
   type Wish,
   type WishCategory,
   type WishSnapshot,
 } from '../types/models';
+import { computeDreamTotalCost, normalizeDreamExpenses } from '../utils/dreamExpenses';
+import {
+  chunkBatchItems,
+  compareActivities,
+  DEFAULT_ACTIVITY_CURRENCY,
+} from '../utils/dreamItinerary';
+import {
+  DEFAULT_REMINDER_DAYS_BEFORE,
+  normalizeReminderDays,
+} from '../utils/dreamReminders';
 import { generateInviteCode, normalizeInviteCode } from '../utils/wishbook';
 import { handleFirestoreError, requireFirebase } from './firebase';
 
@@ -74,6 +89,9 @@ export function subscribeUserProfile(
         avatarUrl: d.avatarUrl ?? '',
         partnerLabel: d.partnerLabel === 'Her' ? 'Her' : 'Him',
         coupleId: d.coupleId ?? null,
+        reminderEmail: typeof d.reminderEmail === 'string' ? d.reminderEmail : '',
+        dreamRemindersEnabled:
+          typeof d.dreamRemindersEnabled === 'boolean' ? d.dreamRemindersEnabled : false,
         createdAt: d.createdAt ?? null,
         updatedAt: d.updatedAt ?? null,
       });
@@ -171,6 +189,9 @@ export function subscribeCouple(
         createdBy: d.createdBy ?? '',
         lastUsedInviteCode: d.lastUsedInviteCode ?? null,
         activeInviteCode: d.activeInviteCode ?? null,
+        reminderDaysBefore: Array.isArray(d.reminderDaysBefore)
+          ? normalizeReminderDays(d.reminderDaysBefore)
+          : [...DEFAULT_REMINDER_DAYS_BEFORE],
         createdAt: d.createdAt ?? null,
         updatedAt: d.updatedAt ?? null,
       });
@@ -179,6 +200,33 @@ export function subscribeCouple(
       onError(err);
     }
   );
+}
+
+export async function updateDreamReminderSettings(input: {
+  uid: string;
+  coupleId: string;
+  reminderEmail: string;
+  dreamRemindersEnabled: boolean;
+  reminderDaysBefore: number[];
+}): Promise<void> {
+  const { db } = requireFirebase();
+  const normalizedDays = normalizeReminderDays(input.reminderDaysBefore);
+  const cleanEmail = input.reminderEmail.trim().toLowerCase();
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', input.uid), {
+      reminderEmail: cleanEmail,
+      dreamRemindersEnabled: input.dreamRemindersEnabled,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'couples', input.coupleId), {
+      reminderDaysBefore: normalizedDays,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${input.uid}`);
+  }
 }
 
 export async function getInvitation(code: string): Promise<Invitation | null> {
@@ -717,6 +765,9 @@ export function subscribeSharedDreams(
       const items: SharedDream[] = snap.docs
         .map((docSnap) => {
           const d = docSnap.data();
+          const expenses = normalizeDreamExpenses(d.expenses);
+          const rawCost =
+            typeof d.cost === 'number' && Number.isFinite(d.cost) && d.cost >= 0 ? d.cost : 0;
           return {
             id: docSnap.id,
             coupleId: d.coupleId,
@@ -727,6 +778,8 @@ export function subscribeSharedDreams(
             targetDate: d.targetDate ?? '',
             priority: (d.priority as Priority) ?? 'Medium',
             status: (d.status as DreamStatus) ?? 'Wishlist',
+            cost: computeDreamTotalCost({ cost: rawCost, expenses }),
+            expenses,
             completedAt: d.completedAt ?? null,
             createdAt: d.createdAt ?? null,
             updatedAt: d.updatedAt ?? null,
@@ -750,10 +803,14 @@ export async function createSharedDream(input: {
   targetDate: string;
   priority: Priority;
   status: DreamStatus;
+  cost?: number;
+  expenses?: DreamExpense[];
 }): Promise<string> {
   const { db } = requireFirebase();
+  const expenses = normalizeDreamExpenses(input.expenses ?? []);
+  const safeCost = computeDreamTotalCost({ cost: input.cost ?? 0, expenses });
   try {
-    const ref = await addDoc(collection(db, 'sharedDreams'), {
+    const payload: Record<string, unknown> = {
       coupleId: input.coupleId,
       createdBy: input.createdBy,
       title: input.title.trim(),
@@ -765,7 +822,14 @@ export async function createSharedDream(input: {
       completedAt: input.status === 'Completed' ? serverTimestamp() : null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (safeCost > 0 || input.status !== 'Wishlist') {
+      payload.cost = safeCost;
+    }
+    if (expenses.length > 0) {
+      payload.expenses = expenses;
+    }
+    const ref = await addDoc(collection(db, 'sharedDreams'), payload);
     return ref.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, 'sharedDreams');
@@ -783,6 +847,8 @@ export async function updateSharedDream(
     targetDate: string;
     priority: Priority;
     status: DreamStatus;
+    cost?: number;
+    expenses?: DreamExpense[];
   }
 ): Promise<void> {
   const { db } = requireFirebase();
@@ -795,7 +861,7 @@ export async function updateSharedDream(
           : serverTimestamp();
     }
 
-    await updateDoc(doc(db, 'sharedDreams', dreamId), {
+    const payload: Record<string, unknown> = {
       title: input.title.trim(),
       description: input.description.trim(),
       imageUrl: input.imageUrl.trim(),
@@ -804,18 +870,292 @@ export async function updateSharedDream(
       status: input.status,
       completedAt,
       updatedAt: serverTimestamp(),
+    };
+
+    if (input.expenses !== undefined) {
+      const normalized = normalizeDreamExpenses(input.expenses);
+      payload.expenses = normalized;
+      payload.cost = computeDreamTotalCost({ cost: input.cost ?? 0, expenses: normalized });
+    } else if (input.cost !== undefined) {
+      payload.cost = Math.max(0, Math.round(input.cost));
+    }
+
+    await updateDoc(doc(db, 'sharedDreams', dreamId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `sharedDreams/${dreamId}`);
+  }
+}
+
+export async function updateSharedDreamCost(dreamId: string, cost: number): Promise<void> {
+  const { db } = requireFirebase();
+  try {
+    await updateDoc(doc(db, 'sharedDreams', dreamId), {
+      cost: Math.max(0, Math.round(cost)),
+      updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `sharedDreams/${dreamId}`);
   }
 }
 
-export async function deleteSharedDream(dreamId: string): Promise<void> {
+export async function updateSharedDreamExpenses(
+  dreamId: string,
+  expenses: DreamExpense[]
+): Promise<void> {
   const { db } = requireFirebase();
+  const normalized = normalizeDreamExpenses(expenses);
+  const totalCost = computeDreamTotalCost({ cost: 0, expenses: normalized });
   try {
-    await deleteDoc(doc(db, 'sharedDreams', dreamId));
+    await updateDoc(doc(db, 'sharedDreams', dreamId), {
+      expenses: normalized,
+      cost: totalCost,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `sharedDreams/${dreamId}`);
+  }
+}
+
+export async function deleteSharedDream(dreamId: string, coupleId?: string): Promise<void> {
+  const { db } = requireFirebase();
+  const dreamRef = doc(db, 'sharedDreams', dreamId);
+  try {
+    const activitiesCol = collection(db, 'sharedDreams', dreamId, 'activities');
+    const activitiesQuery = coupleId
+      ? query(activitiesCol, where('coupleId', '==', coupleId))
+      : activitiesCol;
+    const activitiesSnap = await getDocs(activitiesQuery);
+    const activityRefs = activitiesSnap.docs.map((d) => d.ref);
+
+    if (activityRefs.length === 0) {
+      await deleteDoc(dreamRef);
+      return;
+    }
+
+    const chunks = chunkBatchItems(activityRefs, 450);
+    for (let i = 0; i < chunks.length; i += 1) {
+      const batch = writeBatch(db);
+      for (const ref of chunks[i]) {
+        batch.delete(ref);
+      }
+      // Delete the parent dream inside the final batch so parentDreamExists(dreamId)
+      // remains true for every activity deletion check in Firestore security rules.
+      if (i === chunks.length - 1) {
+        batch.delete(dreamRef);
+      }
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `sharedDreams/${dreamId}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Shared Dream Itinerary Activities (sharedDreams/{dreamId}/activities)
+// ---------------------------------------------------------------------------
+
+export function subscribeDreamActivities(
+  dreamId: string,
+  coupleId: string,
+  onData: (activities: SharedDreamActivity[]) => void,
+  onError: (err: unknown) => void
+): Unsubscribe {
+  const { db } = requireFirebase();
+  const q = query(
+    collection(db, 'sharedDreams', dreamId, 'activities'),
+    where('coupleId', '==', coupleId),
+    limit(300)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: SharedDreamActivity[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          const estimatedCost =
+            typeof d.estimatedCost === 'number' &&
+            Number.isFinite(d.estimatedCost) &&
+            d.estimatedCost >= 0
+              ? d.estimatedCost
+              : 0;
+          const sortOrder =
+            typeof d.sortOrder === 'number' && Number.isFinite(d.sortOrder) && d.sortOrder >= 0
+              ? d.sortOrder
+              : 0;
+          return {
+            id: docSnap.id,
+            dreamId,
+            coupleId: d.coupleId ?? coupleId,
+            title: d.title ?? '',
+            date: d.date ?? '',
+            startTime: d.startTime ?? '',
+            endTime: d.endTime ?? '',
+            category: (d.category as ActivityCategory) ?? 'Other',
+            locationName: d.locationName ?? '',
+            address: d.address ?? '',
+            mapsUrl: d.mapsUrl ?? '',
+            notes: d.notes ?? '',
+            estimatedCost,
+            currencyCode:
+              typeof d.currencyCode === 'string' && d.currencyCode.trim()
+                ? d.currencyCode.trim()
+                : DEFAULT_ACTIVITY_CURRENCY,
+            status: (d.status as ActivityStatus) ?? 'Planned',
+            sortOrder,
+            createdBy: d.createdBy ?? '',
+            createdAt: d.createdAt ?? null,
+            updatedAt: d.updatedAt ?? null,
+          };
+        })
+        .sort((a, b) =>
+          compareActivities(
+            { ...a, createdAtMs: getTimestampMillis(a.createdAt) },
+            { ...b, createdAtMs: getTimestampMillis(b.createdAt) }
+          )
+        );
+      onData(items);
+    },
+    (err) => {
+      onError(err);
+    }
+  );
+}
+
+export interface DreamActivityWriteInput {
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  category: ActivityCategory;
+  locationName: string;
+  address: string;
+  mapsUrl: string;
+  notes: string;
+  estimatedCost: number;
+  currencyCode?: string;
+  status: ActivityStatus;
+  sortOrder: number;
+}
+
+export async function createDreamActivity(
+  dreamId: string,
+  coupleId: string,
+  createdBy: string,
+  input: DreamActivityWriteInput
+): Promise<string> {
+  const { db } = requireFirebase();
+  const path = `sharedDreams/${dreamId}/activities`;
+  try {
+    const ref = await addDoc(collection(db, 'sharedDreams', dreamId, 'activities'), {
+      coupleId,
+      createdBy,
+      title: input.title.trim(),
+      date: input.date.trim(),
+      startTime: input.startTime.trim(),
+      endTime: input.endTime.trim(),
+      category: input.category,
+      locationName: input.locationName.trim(),
+      address: input.address.trim(),
+      mapsUrl: input.mapsUrl.trim(),
+      notes: input.notes.trim(),
+      estimatedCost:
+        Number.isFinite(input.estimatedCost) && input.estimatedCost >= 0
+          ? Math.round(input.estimatedCost)
+          : 0,
+      currencyCode: input.currencyCode?.trim() || DEFAULT_ACTIVITY_CURRENCY,
+      status: input.status,
+      sortOrder:
+        Number.isFinite(input.sortOrder) && input.sortOrder >= 0 ? Math.round(input.sortOrder) : 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateDreamActivity(
+  dreamId: string,
+  activityId: string,
+  input: DreamActivityWriteInput
+): Promise<void> {
+  const { db } = requireFirebase();
+  const path = `sharedDreams/${dreamId}/activities/${activityId}`;
+  try {
+    await updateDoc(doc(db, 'sharedDreams', dreamId, 'activities', activityId), {
+      title: input.title.trim(),
+      date: input.date.trim(),
+      startTime: input.startTime.trim(),
+      endTime: input.endTime.trim(),
+      category: input.category,
+      locationName: input.locationName.trim(),
+      address: input.address.trim(),
+      mapsUrl: input.mapsUrl.trim(),
+      notes: input.notes.trim(),
+      estimatedCost:
+        Number.isFinite(input.estimatedCost) && input.estimatedCost >= 0
+          ? Math.round(input.estimatedCost)
+          : 0,
+      currencyCode: input.currencyCode?.trim() || DEFAULT_ACTIVITY_CURRENCY,
+      status: input.status,
+      sortOrder:
+        Number.isFinite(input.sortOrder) && input.sortOrder >= 0 ? Math.round(input.sortOrder) : 0,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateDreamActivityStatus(
+  dreamId: string,
+  activityId: string,
+  status: ActivityStatus
+): Promise<void> {
+  const { db } = requireFirebase();
+  const path = `sharedDreams/${dreamId}/activities/${activityId}`;
+  try {
+    await updateDoc(doc(db, 'sharedDreams', dreamId, 'activities', activityId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function reorderDreamActivities(
+  dreamId: string,
+  updates: ReadonlyArray<{ id: string; sortOrder: number }>
+): Promise<void> {
+  if (updates.length === 0) return;
+  const { db } = requireFirebase();
+  const path = `sharedDreams/${dreamId}/activities`;
+  try {
+    const chunks = chunkBatchItems(updates, 450);
+    for (const chunk of chunks) {
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        batch.update(doc(db, 'sharedDreams', dreamId, 'activities', item.id), {
+          sortOrder: Math.max(0, Math.round(item.sortOrder)),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteDreamActivity(dreamId: string, activityId: string): Promise<void> {
+  const { db } = requireFirebase();
+  const path = `sharedDreams/${dreamId}/activities/${activityId}`;
+  try {
+    await deleteDoc(doc(db, 'sharedDreams', dreamId, 'activities', activityId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

@@ -14,7 +14,7 @@ export const SeasonalEffectsProvider: React.FC<{ children: React.ReactNode }> = 
   const [settings, setSettings] = useState<SeasonalSettings>(() => {
     try {
       const saved = localStorage.getItem('our-little-christmas:effects');
-      return saved ? { ...DEFAULTS, ...JSON.parse(saved) } : { ...DEFAULTS, reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches };
+      return saved ? { ...DEFAULTS, ...JSON.parse(saved) } : DEFAULTS;
     } catch { return DEFAULTS; }
   });
   useEffect(() => {

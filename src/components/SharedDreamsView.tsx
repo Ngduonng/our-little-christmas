@@ -2,13 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Calendar,
+  CalendarDays,
   CheckCircle2,
   Gift,
+  LayoutGrid,
   Loader2,
   Pencil,
   Plus,
   Sparkles,
+  Table2,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { APP_ASSETS } from '../constants/assets';
@@ -26,11 +30,25 @@ import {
   type SharedDream,
   type UserProfile,
 } from '../types/models';
-import { formatDisplayDate, validateDreamInput } from '../utils/wishbook';
+import {
+  aggregateSharedDreamExpenses,
+  computeDreamTotalCost,
+  formatSettlementLabel,
+  summarizeDreamExpenses,
+} from '../utils/dreamExpenses';
+import {
+  formatDisplayDate,
+  formatVnd,
+  summarizeSharedDreams,
+  validateDreamInput,
+} from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DreamExpensesModal } from './DreamExpensesModal';
 import { RomanticFireworks } from './RomanticFireworks';
 import { ImageUploadField } from './ImageUploadField';
 import { ResilientImage } from './ResilientImage';
+import { SharedDreamItinerary } from './SharedDreamItinerary';
+import { SharedExpensesTable } from './SharedExpensesTable';
 import { useToast } from './ToastProvider';
 
 interface SharedDreamsViewProps {
@@ -51,6 +69,7 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
   const { showToast } = useToast();
   const prefersReducedMotion = useReducedMotion();
   const [statusFilter, setStatusFilter] = useState<DreamStatus | 'All'>('All');
+  const [viewMode, setViewMode] = useState<'cards' | 'ledger'>('cards');
   const [celebrationTitle, setCelebrationTitle] = useState<string | null>(null);
   const [celebratingDreamId, setCelebratingDreamId] = useState<string | null>(null);
 
@@ -67,20 +86,53 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
+  // Expense Ledger modal (tracked by dream id so live Firestore updates stay fresh)
+  const [activeLedgerDreamId, setActiveLedgerDreamId] = useState<string | null>(null);
+
+  // Day-by-Day Itinerary modal (tracked by dream id so status transitions update read-only live)
+  const [activeItineraryDreamId, setActiveItineraryDreamId] = useState<string | null>(null);
+
   // Delete confirmation
   const [deletingDream, setDeletingDream] = useState<SharedDream | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const filteredDreams = useMemo(() => {
-    if (statusFilter === 'All') return dreams;
-    return dreams.filter((d) => d.status === statusFilter);
-  }, [dreams, statusFilter]);
+  // Resolve Him / Her partner display nicknames
+  const himProfile =
+    currentUserProfile.partnerLabel === 'Him'
+      ? currentUserProfile
+      : partnerProfile?.partnerLabel === 'Him'
+        ? partnerProfile
+        : null;
+  const herProfile =
+    currentUserProfile.partnerLabel === 'Her'
+      ? currentUserProfile
+      : partnerProfile?.partnerLabel === 'Her'
+        ? partnerProfile
+        : null;
 
-  const counts = useMemo(() => {
-    const map: Record<DreamStatus, number> = { Wishlist: 0, Planned: 0, Completed: 0 };
-    for (const d of dreams) map[d.status] += 1;
-    return map;
-  }, [dreams]);
+  const himName = himProfile?.nickname || 'Him';
+  const herName = herProfile?.nickname || 'Her';
+  const himShortLabel = himName !== 'Him' ? `Him · ${himName}` : 'Him';
+  const herShortLabel = herName !== 'Her' ? `Her · ${herName}` : 'Her';
+
+  const { filtered: filteredDreams, summary } = useMemo(
+    () => summarizeSharedDreams(dreams, statusFilter),
+    [dreams, statusFilter]
+  );
+
+  const expenseAgg = useMemo(() => aggregateSharedDreamExpenses(dreams), [dreams]);
+
+  const activeLedgerDream = useMemo(
+    () => (activeLedgerDreamId ? dreams.find((d) => d.id === activeLedgerDreamId) ?? null : null),
+    [dreams, activeLedgerDreamId]
+  );
+
+  const activeItineraryDream = useMemo(() => {
+    if (!activeItineraryDreamId) return null;
+    const found = dreams.find((d) => d.id === activeItineraryDreamId) ?? null;
+    if (!found || found.status === 'Wishlist') return null;
+    return found;
+  }, [dreams, activeItineraryDreamId]);
 
   const triggerCelebration = (dreamTitle: string, dreamId?: string) => {
     setCelebrationTitle(dreamTitle);
@@ -144,11 +196,13 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
             targetDate,
             priority,
             status,
+            expenses: editingDream.expenses,
+            cost: editingDream.cost,
           }
         );
         showToast('Shared dream updated.');
       } else {
-        await createSharedDream({
+        const newId = await createSharedDream({
           coupleId,
           createdBy: currentUserProfile.uid,
           title,
@@ -157,8 +211,13 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
           targetDate,
           priority,
           status,
+          expenses: [],
+          cost: 0,
         });
         showToast('Added to Our Shared Dreams.');
+        if (status === 'Planned') {
+          setActiveLedgerDreamId(newId);
+        }
       }
 
       setModalOpen(false);
@@ -182,7 +241,21 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
         targetDate: dream.targetDate,
         priority: dream.priority,
         status: nextStatus,
+        expenses: dream.expenses,
+        cost: dream.cost,
       });
+
+      if (nextStatus === 'Wishlist') {
+        if (activeLedgerDreamId === dream.id) {
+          setActiveLedgerDreamId(null);
+        }
+        if (activeItineraryDreamId === dream.id) {
+          setActiveItineraryDreamId(null);
+        }
+      } else if (nextStatus === 'Planned' && dream.expenses.length === 0 && dream.cost === 0) {
+        setActiveLedgerDreamId(dream.id);
+      }
+
       if (nextStatus === 'Completed') {
         triggerCelebration(dream.title, dream.id);
         showToast(`Dream completed: "${dream.title}"`);
@@ -198,7 +271,13 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
     if (!deletingDream) return;
     setDeleteBusy(true);
     try {
-      await deleteSharedDream(deletingDream.id);
+      await deleteSharedDream(deletingDream.id, coupleId);
+      if (activeLedgerDreamId === deletingDream.id) {
+        setActiveLedgerDreamId(null);
+      }
+      if (activeItineraryDreamId === deletingDream.id) {
+        setActiveItineraryDreamId(null);
+      }
       setDeletingDream(null);
       showToast('Shared dream removed.');
     } catch (err) {
@@ -213,6 +292,13 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
     if (partnerProfile && uid === partnerProfile.uid) return partnerProfile.nickname;
     return 'Partner';
   };
+
+  const overallSettlementText = formatSettlementLabel(
+    expenseAgg.summary.himNetBalance,
+    himName,
+    herName,
+    formatVnd
+  );
 
   return (
     <div className="space-y-8">
@@ -297,30 +383,160 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
         </button>
       </header>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap gap-2">
-        {(['All', ...DREAM_STATUSES] as (DreamStatus | 'All')[]).map((st) => {
-          const count = st === 'All' ? dreams.length : counts[st];
-          const active = statusFilter === st;
-          return (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`min-h-[44px] rounded-xl border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? 'border-[#173D32] bg-[#173D32] text-[#F8F0DF]'
-                  : 'border-[#173D32]/15 bg-white text-[#173D32] hover:bg-[#F8F0DF]'
-              }`}
-            >
-              {st} ({count})
-            </button>
-          );
-        })}
-      </div>
+      {/* Shared Spending Summary (Him vs Her) & View/Filter Controls */}
+      <section className="grid gap-4 lg:grid-cols-12" aria-label="Shared spending summary and filters">
+        <div className="paper-card rounded-2xl p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#49635A]">
+                <Wallet className="h-3.5 w-3.5 text-[#8B2838]" />
+                Shared Spending Together
+              </p>
+              <p
+                data-testid="shared-dreams-total-spent"
+                className="font-serif-editorial tabular-nums mt-0.5 text-3xl font-semibold text-[#173D32]"
+              >
+                {formatVnd(expenseAgg.grandTotal)}
+              </p>
+            </div>
 
-      {/* Dreams Grid */}
-      {loading ? (
+            {expenseAgg.summary.itemCount > 0 ? (
+              <p className="tabular-nums text-xs font-semibold text-[#8B2838]">
+                {overallSettlementText}
+              </p>
+            ) : (
+              <p className="text-xs text-[#49635A]">
+                {expenseAgg.summary.itemCount === 0
+                  ? 'Add expenses inside any Planned dream'
+                  : null}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-3 grid gap-2 text-xs text-[#49635A] sm:grid-cols-2">
+            <p className="tabular-nums">
+              <strong className="font-semibold text-[#173D32]">{himShortLabel} paid:</strong>{' '}
+              {formatVnd(expenseAgg.summary.paidByHim)}
+              <span aria-hidden="true"> · </span>
+              <span>For His: {formatVnd(expenseAgg.summary.forHim)}</span>
+            </p>
+            <p className="tabular-nums">
+              <strong className="font-semibold text-[#8B2838]">{herShortLabel} paid:</strong>{' '}
+              {formatVnd(expenseAgg.summary.paidByHer)}
+              <span aria-hidden="true"> · </span>
+              <span>For Her: {formatVnd(expenseAgg.summary.forHer)}</span>
+            </p>
+          </div>
+
+          {expenseAgg.summary.total > 0 ? (
+            <div className="mt-3">
+              <div
+                className="flex h-2 w-full overflow-hidden rounded-full bg-[#173D32]/10"
+                aria-label={`${himShortLabel} paid ${expenseAgg.summary.himPaidRatio}%, ${herShortLabel} paid ${expenseAgg.summary.herPaidRatio}%`}
+              >
+                <div
+                  className="h-full bg-[#173D32] transition-all duration-200"
+                  style={{ width: `${expenseAgg.summary.himPaidRatio}%` }}
+                />
+                <div
+                  className="h-full bg-[#8B2838] transition-all duration-200"
+                  style={{ width: `${expenseAgg.summary.herPaidRatio}%` }}
+                />
+              </div>
+              <p className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#49635A] tabular-nums">
+                <span>
+                  {himShortLabel} ({expenseAgg.summary.himPaidRatio}%)
+                </span>
+                <span>
+                  Shared for Both: {formatVnd(expenseAgg.summary.forBoth)} ·{' '}
+                  {expenseAgg.summary.itemCount} {expenseAgg.summary.itemCount === 1 ? 'item' : 'items'}
+                </span>
+                <span>
+                  {herShortLabel} ({expenseAgg.summary.herPaidRatio}%)
+                </span>
+              </p>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-[#49635A] tabular-nums">
+              Planned: {formatVnd(expenseAgg.plannedTotal)} · Completed:{' '}
+              {formatVnd(expenseAgg.completedTotal)}
+            </p>
+          )}
+        </div>
+
+        <div className="paper-card flex flex-col justify-between gap-4 rounded-2xl p-5 lg:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#49635A]">View Mode</span>
+            <div className="inline-flex items-center gap-1 rounded-xl bg-[#173D32]/6 p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-[#173D32] shadow-xs'
+                    : 'text-[#49635A] hover:text-[#173D32]'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Dreams
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('ledger')}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  viewMode === 'ledger'
+                    ? 'bg-white text-[#173D32] shadow-xs'
+                    : 'text-[#49635A] hover:text-[#173D32]'
+                }`}
+              >
+                <Table2 className="h-3.5 w-3.5" />
+                Expense Table ({expenseAgg.summary.itemCount})
+              </button>
+            </div>
+          </div>
+
+          {viewMode === 'cards' ? (
+            <div>
+              <p className="text-xs font-medium text-[#49635A]">Filter by Stage</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(['All', ...DREAM_STATUSES] as (DreamStatus | 'All')[]).map((st) => {
+                  const count = st === 'All' ? summary.totalCount : summary.countsByStatus[st];
+                  const active = statusFilter === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={`min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'border-[#173D32] bg-[#173D32] text-[#F8F0DF]'
+                          : 'border-[#173D32]/15 bg-white text-[#173D32] hover:bg-[#F8F0DF]'
+                      }`}
+                    >
+                      {st} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs leading-relaxed text-[#49635A]">
+              Showing all itemized expenses across your Planned and Completed dreams. Filter by who
+              paid ({himShortLabel} / {herShortLabel}) or who it was for.
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* Main Content: Unified Expense Table or Dreams Grid */}
+      {viewMode === 'ledger' ? (
+        <SharedExpensesTable
+          dreams={dreams}
+          himName={himName}
+          herName={herName}
+          onOpenDreamLedger={(dream) => setActiveLedgerDreamId(dream.id)}
+        />
+      ) : loading ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
             <div key={n} className="paper-card h-72 animate-pulse rounded-2xl" />
@@ -430,6 +646,90 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
                           year: 'numeric',
                         })}
                       </p>
+                    ) : null}
+
+                    {/* Itinerary & Per-Person Expense Ledger for Planned & Completed Dreams */}
+                    {dream.status === 'Planned' || dream.status === 'Completed' ? (
+                      (() => {
+                        const ds = summarizeDreamExpenses(dream.expenses);
+                        const effectiveTotal = computeDreamTotalCost(dream);
+                        const hasItems = dream.expenses.length > 0;
+                        return (
+                          <div className="mt-3.5 space-y-2.5 border-t border-[#173D32]/10 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => setActiveItineraryDreamId(dream.id)}
+                              aria-label={
+                                dream.status === 'Planned'
+                                  ? `Manage itinerary for "${dream.title}"`
+                                  : `View itinerary for "${dream.title}"`
+                              }
+                              className={`inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                dream.status === 'Planned'
+                                  ? 'border-[#173D32]/20 bg-[#173D32] text-[#F8F0DF] hover:bg-[#102B23]'
+                                  : 'border-[#173D32]/18 bg-white text-[#173D32] hover:bg-[#F8F0DF]'
+                              }`}
+                            >
+                              <CalendarDays
+                                className={`h-4 w-4 shrink-0 ${
+                                  dream.status === 'Planned' ? 'text-[#D5B56E]' : 'text-[#8B2838]'
+                                }`}
+                              />
+                              {dream.status === 'Planned'
+                                ? 'Manage Itinerary'
+                                : 'View Itinerary (Read-Only)'}
+                            </button>
+
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              {effectiveTotal > 0 ? (
+                                <p className="inline-flex items-center gap-1.5 text-xs text-[#49635A] whitespace-nowrap">
+                                  <Wallet className="h-3.5 w-3.5 shrink-0 text-[#8B2838]" />
+                                  <span>
+                                    {dream.status === 'Completed' ? 'Spent:' : 'Total:'}
+                                  </span>
+                                  <strong className="tabular-nums text-sm font-semibold text-[#8B2838]">
+                                    {formatVnd(effectiveTotal)}
+                                  </strong>
+                                </p>
+                              ) : (
+                                <p className="inline-flex items-center gap-1.5 text-xs text-[#49635A]">
+                                  <Wallet className="h-3.5 w-3.5 shrink-0 text-[#173D32]/45" />
+                                  <span>No expenses logged yet</span>
+                                </p>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => setActiveLedgerDreamId(dream.id)}
+                                aria-label={`Manage expenses for "${dream.title}"`}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#173D32]/6 px-2.5 py-1 text-xs font-semibold text-[#173D32] transition-colors hover:bg-[#173D32]/12 whitespace-nowrap shrink-0"
+                              >
+                                <Table2 className="h-3.5 w-3.5" />
+                                {hasItems
+                                  ? `Expenses (${dream.expenses.length})`
+                                  : 'Add expenses'}
+                              </button>
+                            </div>
+
+                            {effectiveTotal > 0 ? (
+                              hasItems ? (
+                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs tabular-nums">
+                                  <span className="font-medium text-[#173D32] whitespace-nowrap">
+                                    {himName}: {formatVnd(ds.paidByHim)}
+                                  </span>
+                                  <span className="font-medium text-[#8B2838] whitespace-nowrap">
+                                    {herName}: {formatVnd(ds.paidByHer)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-xs text-[#49635A]">
+                                  Open ledger to split by {himName} / {herName}
+                                </p>
+                              )
+                            ) : null}
+                          </div>
+                        );
+                      })()
                     ) : null}
                   </div>
 
@@ -609,6 +909,14 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
                   </div>
                 </div>
 
+                {status === 'Planned' || status === 'Completed' ? (
+                  <p className="rounded-xl bg-[#173D32]/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-[#49635A]">
+                    {editingDream
+                      ? `Track itemized ${himName} & ${herName} expenses from the “Expenses” button on this dream card.`
+                      : `Once saved as ${status}, the Expense Ledger will open so you can record individual items paid by or for ${himName} and ${herName}.`}
+                  </p>
+                ) : null}
+
                 <div>
                   <span className="mb-1.5 block text-xs font-semibold text-[#173D32]">
                     Inspiration Photo (Optional)
@@ -669,11 +977,29 @@ export const SharedDreamsView: React.FC<SharedDreamsViewProps> = ({
         ) : null}
       </AnimatePresence>
 
+      <DreamExpensesModal
+        dream={activeLedgerDream}
+        himName={himName}
+        herName={herName}
+        defaultPaidBy={currentUserProfile.partnerLabel}
+        onClose={() => setActiveLedgerDreamId(null)}
+      />
+
+      <SharedDreamItinerary
+        dream={activeItineraryDream}
+        currentUserProfile={currentUserProfile}
+        partnerProfile={partnerProfile}
+        readOnly={activeItineraryDream?.status === 'Completed'}
+        onClose={() => setActiveItineraryDreamId(null)}
+      />
+
       <ConfirmDialog
         open={Boolean(deletingDream)}
         title="Remove shared dream?"
         description={
-          deletingDream ? `Are you sure you want to delete "${deletingDream.title}"?` : ''
+          deletingDream
+            ? `Are you sure you want to delete "${deletingDream.title}" and all of its itinerary activities?`
+            : ''
         }
         confirmLabel="Remove Dream"
         busy={deleteBusy}

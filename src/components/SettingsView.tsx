@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
+  Bell,
   Check,
   Copy,
   KeyRound,
   Loader2,
   LogOut,
+  Mail,
   RefreshCw,
   ShieldOff,
   Users,
@@ -15,9 +17,16 @@ import {
   getInvitation,
   regenerateInviteCode,
   revokeInviteCode,
+  updateDreamReminderSettings,
   updateUserProfile,
 } from '../lib/firestoreService';
 import type { Couple, Invitation, PartnerLabel, UserProfile } from '../types/models';
+import {
+  DEFAULT_REMINDER_DAYS_BEFORE,
+  normalizeReminderDays,
+  REMINDER_DAY_OPTIONS,
+  validateReminderSettingsInput,
+} from '../utils/dreamReminders';
 import { canLeaveCoupleSpace, validateProfileInput } from '../utils/wishbook';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ImageUploadField } from './ImageUploadField';
@@ -64,6 +73,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmLeaveSpace, setConfirmLeaveSpace] = useState(false);
   const [leavingSpace, setLeavingSpace] = useState(false);
 
+  // Dream email reminders
+  const [reminderEmail, setReminderEmail] = useState(
+    currentUserProfile.reminderEmail || userEmail || ''
+  );
+  const [dreamRemindersEnabled, setDreamRemindersEnabled] = useState(
+    Boolean(currentUserProfile.dreamRemindersEnabled)
+  );
+  const [reminderDaysBefore, setReminderDaysBefore] = useState<number[]>(
+    couple.reminderDaysBefore ? normalizeReminderDays(couple.reminderDaysBefore) : [...DEFAULT_REMINDER_DAYS_BEFORE]
+  );
+  const [reminderErrors, setReminderErrors] = useState<{
+    reminderEmail?: string;
+    reminderDaysBefore?: string;
+  }>({});
+  const [savingReminders, setSavingReminders] = useState(false);
+
   const canLeave = canLeaveCoupleSpace(couple.memberIds, currentUserProfile.uid);
 
   useEffect(() => {
@@ -71,7 +96,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setNickname(currentUserProfile.nickname);
     setAvatarUrl(currentUserProfile.avatarUrl);
     setPartnerLabel(currentUserProfile.partnerLabel);
-  }, [currentUserProfile]);
+    setReminderEmail(currentUserProfile.reminderEmail || userEmail || '');
+    setDreamRemindersEnabled(Boolean(currentUserProfile.dreamRemindersEnabled));
+  }, [currentUserProfile, userEmail]);
+
+  useEffect(() => {
+    if (couple.reminderDaysBefore) {
+      setReminderDaysBefore(normalizeReminderDays(couple.reminderDaysBefore));
+    }
+  }, [couple.reminderDaysBefore]);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +155,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       showToast(getFriendlyErrorMessage(err), 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleReminderDay = (day: number) => {
+    setReminderDaysBefore((prev) => {
+      const next = prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day];
+      return next.sort((a, b) => b - a);
+    });
+    if (reminderErrors.reminderDaysBefore) {
+      setReminderErrors((prev) => ({ ...prev, reminderDaysBefore: undefined }));
+    }
+  };
+
+  const handleSaveReminders = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs = validateReminderSettingsInput({
+      reminderEmail,
+      dreamRemindersEnabled,
+      reminderDaysBefore,
+    });
+    setReminderErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setSavingReminders(true);
+    try {
+      await updateDreamReminderSettings({
+        uid: currentUserProfile.uid,
+        coupleId: couple.id,
+        reminderEmail,
+        dreamRemindersEnabled,
+        reminderDaysBefore,
+      });
+      showToast(
+        dreamRemindersEnabled
+          ? 'Email reminder preferences saved.'
+          : 'Email reminders turned off for your account.'
+      );
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err), 'error');
+    } finally {
+      setSavingReminders(false);
     }
   };
 
@@ -225,6 +299,159 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
           ))}
         </div>
+      </section>
+
+      {/* Planned Dream Email Reminders (Firebase Cloud Functions + Resend) */}
+      <section className="paper-card rounded-3xl p-6 sm:p-8" aria-labelledby="dream-reminders-heading">
+        <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.14em] text-[#8B2838] uppercase">
+              <Bell className="h-3.5 w-3.5" />
+              Scheduled Cloud Check · 08:00 GMT+7
+            </p>
+            <h2
+              id="dream-reminders-heading"
+              className="font-serif-editorial mt-1 text-2xl font-semibold text-[#173D32]"
+            >
+              Planned Dream Email Reminders
+            </h2>
+            <p className="mt-1 text-sm text-[#49635A]">
+              Automatically send emails to both partners before a Planned dream’s target date.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveReminders} className="space-y-5" noValidate>
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="space-y-3 rounded-2xl border border-[#173D32]/10 bg-white/80 p-4 sm:p-5 lg:col-span-7">
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-[#173D32]">
+                <span>Enable email reminders for me</span>
+                <input
+                  type="checkbox"
+                  checked={dreamRemindersEnabled}
+                  onChange={(e) => {
+                    setDreamRemindersEnabled(e.target.checked);
+                    setReminderErrors({});
+                  }}
+                  className="h-4 w-4 accent-[#8B2838]"
+                />
+              </label>
+
+              <div>
+                <label
+                  htmlFor="reminder-email"
+                  className="block text-xs font-semibold text-[#173D32]"
+                >
+                  Your reminder email
+                </label>
+                <div className="relative mt-1.5">
+                  <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#49635A]/60" />
+                  <input
+                    id="reminder-email"
+                    type="email"
+                    value={reminderEmail}
+                    onChange={(e) => {
+                      setReminderEmail(e.target.value);
+                      if (reminderErrors.reminderEmail) {
+                        setReminderErrors((prev) => ({ ...prev, reminderEmail: undefined }));
+                      }
+                    }}
+                    placeholder="you@example.com"
+                    maxLength={160}
+                    className="min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white py-2.5 pr-3.5 pl-9 text-sm text-[#173D32]"
+                  />
+                </div>
+                {reminderErrors.reminderEmail ? (
+                  <p className="mt-1 text-xs text-[#8B2838]">{reminderErrors.reminderEmail}</p>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-2xl border border-[#173D32]/10 bg-white/60 p-4 sm:p-5 lg:col-span-5">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.08em] text-[#49635A] uppercase">
+                  Partner status
+                </p>
+                {partnerProfile ? (
+                  <div className="mt-2.5 space-y-1">
+                    <p className="text-sm font-semibold text-[#173D32]">
+                      {partnerProfile.nickname} ({partnerProfile.partnerLabel})
+                    </p>
+                    {partnerProfile.dreamRemindersEnabled && partnerProfile.reminderEmail ? (
+                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#173D32]">
+                        <Check className="h-3.5 w-3.5 text-[#173D32]" />
+                        Ready · {partnerProfile.reminderEmail}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-[#49635A]">
+                        Not enabled yet. Ask {partnerProfile.nickname} to turn on reminders in their
+                        Settings.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-[#49635A]">
+                    Once your partner joins, they can add their reminder email here too.
+                  </p>
+                )}
+              </div>
+              <p className="mt-4 border-t border-[#173D32]/10 pt-3 text-[11px] leading-relaxed text-[#49635A]">
+                Requires deploying the included Firebase Cloud Functions scheduler (Blaze plan) with
+                a Resend API key secret.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold text-[#173D32]">
+              When to remind (shared for both partners)
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {REMINDER_DAY_OPTIONS.map((opt) => {
+                const active = reminderDaysBefore.includes(opt.days);
+                return (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    onClick={() => toggleReminderDay(opt.days)}
+                    aria-pressed={active}
+                    className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'border-[#173D32] bg-[#173D32] text-[#F8F0DF]'
+                        : 'border-[#173D32]/15 bg-white text-[#173D32] hover:bg-[#F8F0DF]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {reminderErrors.reminderDaysBefore ? (
+              <p className="mt-1.5 text-xs text-[#8B2838]">{reminderErrors.reminderDaysBefore}</p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="text-xs text-[#49635A]">
+              Only <strong className="font-semibold text-[#173D32]">Planned</strong> dreams with a
+              target date trigger reminders. Each milestone sends at most once.
+            </p>
+            <button
+              type="submit"
+              disabled={savingReminders}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#173D32] px-5 py-2 text-sm font-semibold text-[#F8F0DF] transition-colors hover:bg-[#102B23] disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              {savingReminders ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                'Save Reminder Settings'
+              )}
+            </button>
+          </div>
+        </form>
       </section>
 
       <div className="grid gap-8 lg:grid-cols-12">
