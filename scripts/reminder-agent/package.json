@@ -1,0 +1,25 @@
+{
+  "name": "our-little-christmas-reminder-agent",
+  "private": true,
+  "type": "module",
+  "description": "Free scheduled reminder agent (GitHub Actions + Firestore Admin SDK + Gmail SMTP + optional Gemini AI personalization).",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "run": "tsx src/index.ts",
+    "test": "tsx --test src/agentLogic.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "firebase-admin": "^13.0.0",
+    "nodemailer": "^6.9.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/nodemailer": "^6.4.17",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.0"
+  }
+}

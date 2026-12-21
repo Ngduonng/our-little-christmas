@@ -1,0 +1,61 @@
+name: Daily Planned Dream Reminder Agent
+
+on:
+  schedule:
+    # Runs every day at 01:00 UTC (08:00 AM Asia/Ho_Chi_Minh, GMT+7)
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (log matches without sending email)'
+        type: boolean
+        required: false
+        default: false
+      test_recipient_email:
+        description: 'Optional: send 1 immediate test email to this address to verify Gmail/Resend setup'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planned-dream-reminder-agent
+  cancel-in-progress: false
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scripts/reminder-agent
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install reminder agent dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run reminder agent unit tests
+        run: npm test
+
+      - name: Run Planned Dream Reminder Agent
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          APP_URL: ${{ secrets.APP_URL }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          TEST_RECIPIENT_EMAIL: ${{ inputs.test_recipient_email || '' }}
+        run: npm run run

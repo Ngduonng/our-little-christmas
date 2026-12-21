@@ -396,8 +396,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </div>
               <p className="mt-4 border-t border-[#173D32]/10 pt-3 text-[11px] leading-relaxed text-[#49635A]">
-                Requires deploying the included Firebase Cloud Functions scheduler (Blaze plan) with
-                a Resend API key secret.
+                Powered by the included GitHub Actions Reminder Agent (free with Gmail SMTP) or
+                optional Firebase Cloud Functions.
               </p>
             </div>
           </div>
