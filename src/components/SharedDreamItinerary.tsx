@@ -13,6 +13,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
   reorderDreamActivities,
   subscribeDreamActivities,
   updateDreamActivity,
+  updateDreamActivityLocations,
   updateDreamActivityStatus,
   type DreamActivityWriteInput,
 } from '../lib/firestoreService';
@@ -44,6 +46,8 @@ import {
   getNextSortOrder,
   groupActivitiesByDate,
   isValidCalendarDate,
+  normalizeActivityLocations,
+  toggleSelectedLocation,
   type ActivityTemplate,
 } from '../utils/dreamItinerary';
 import { formatDisplayDate, formatVnd } from '../utils/wishbook';
@@ -277,6 +281,28 @@ export const SharedDreamItinerary: React.FC<SharedDreamItineraryProps> = ({
     setBusyActivityId(activity.id);
     try {
       await updateDreamActivityStatus(dream.id, activity.id, nextStatus);
+    } catch (err) {
+      showToast(getFriendlyErrorMessage(err), 'error');
+    } finally {
+      setBusyActivityId(null);
+    }
+  };
+
+  const handleToggleLocationChoice = async (
+    activity: SharedDreamActivity,
+    locationId: string
+  ) => {
+    if (!dream || readOnly || busyActivityId === activity.id) return;
+    const currentLocations = normalizeActivityLocations({
+      locations: activity.locations,
+      locationName: activity.locationName,
+      address: activity.address,
+      mapsUrl: activity.mapsUrl,
+    });
+    const nextLocations = toggleSelectedLocation(currentLocations, locationId);
+    setBusyActivityId(activity.id);
+    try {
+      await updateDreamActivityLocations(dream.id, activity.id, nextLocations);
     } catch (err) {
       showToast(getFriendlyErrorMessage(err), 'error');
     } finally {
@@ -655,15 +681,12 @@ export const SharedDreamItinerary: React.FC<SharedDreamItineraryProps> = ({
                                   activity.startTime,
                                   activity.endTime
                                 );
-                                const mapsHref = buildGoogleMapsUrl({
-                                  mapsUrl: activity.mapsUrl,
+                                const activityLocations = normalizeActivityLocations({
+                                  locations: activity.locations,
                                   locationName: activity.locationName,
                                   address: activity.address,
+                                  mapsUrl: activity.mapsUrl,
                                 });
-                                const locationLabel = [activity.locationName, activity.address]
-                                  .map((s) => s.trim())
-                                  .filter(Boolean)
-                                  .join(' · ');
 
                                 const isUntimed = !activity.startTime.trim();
                                 const untimedIdx = isUntimed
@@ -754,25 +777,142 @@ export const SharedDreamItinerary: React.FC<SharedDreamItineraryProps> = ({
                                         ) : null}
                                       </div>
 
-                                      {locationLabel || mapsHref ? (
-                                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#49635A]">
-                                          {locationLabel ? (
-                                            <span className="inline-flex items-center gap-1">
-                                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#8B2838]" />
-                                              <span className="break-words">{locationLabel}</span>
-                                            </span>
-                                          ) : null}
-                                          {mapsHref ? (
-                                            <a
-                                              href={mapsHref}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 font-medium text-[#173D32] underline decoration-[#D5B56E] underline-offset-2 hover:text-[#8B2838] whitespace-nowrap shrink-0"
-                                            >
-                                              Open in Maps
-                                              <ExternalLink className="h-3 w-3" />
-                                            </a>
-                                          ) : null}
+                                      {activityLocations.length === 1 ? (() => {
+                                        const spot = activityLocations[0];
+                                        const spotHref = buildGoogleMapsUrl({
+                                          mapsUrl: spot.mapsUrl,
+                                          locationName: spot.name,
+                                          address: spot.address,
+                                        });
+                                        const spotLabel = [spot.name, spot.address]
+                                          .map((s) => s.trim())
+                                          .filter(Boolean)
+                                          .join(' · ');
+                                        return (
+                                          <div className="mt-1.5 space-y-0.5 text-xs text-[#49635A]">
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                              {spotLabel ? (
+                                                <span className="inline-flex items-center gap-1">
+                                                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#8B2838]" />
+                                                  <span className="break-words">{spotLabel}</span>
+                                                </span>
+                                              ) : null}
+                                              {spotHref ? (
+                                                <a
+                                                  href={spotHref}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="inline-flex items-center gap-1 font-medium text-[#173D32] underline decoration-[#D5B56E] underline-offset-2 hover:text-[#8B2838] whitespace-nowrap shrink-0"
+                                                >
+                                                  Open in Maps
+                                                  <ExternalLink className="h-3 w-3" />
+                                                </a>
+                                              ) : null}
+                                            </div>
+                                            {spot.note ? (
+                                              <p className="pl-4.5 text-[11px] italic text-[#49635A]/90">
+                                                {spot.note}
+                                              </p>
+                                            ) : null}
+                                          </div>
+                                        );
+                                      })() : activityLocations.length > 1 ? (
+                                        <div className="mt-2 space-y-1.5">
+                                          <p className="text-[11px] font-semibold tracking-wide text-[#49635A] uppercase">
+                                            {activity.category === 'Food'
+                                              ? `${activityLocations.length} shop options`
+                                              : `${activityLocations.length} place options`}
+                                          </p>
+                                          <ul className="space-y-1.5">
+                                            {activityLocations.map((spot, spotIdx) => {
+                                              const spotHref = buildGoogleMapsUrl({
+                                                mapsUrl: spot.mapsUrl,
+                                                locationName: spot.name,
+                                                address: spot.address,
+                                              });
+                                              const spotTitle = spot.name.trim() || spot.address.trim() || `Option ${spotIdx + 1}`;
+                                              const spotAddress = spot.name.trim() ? spot.address.trim() : '';
+                                              return (
+                                                <li
+                                                  key={spot.id}
+                                                  className={`flex flex-wrap items-start justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                                                    spot.isSelected
+                                                      ? 'border-[#173D32]/30 bg-[#173D32]/[0.04]'
+                                                      : 'border-[#173D32]/10 bg-white/75'
+                                                  }`}
+                                                >
+                                                  <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                                      <span className="font-semibold tabular-nums text-[#8B2838]">
+                                                        {spotIdx + 1}.
+                                                      </span>
+                                                      <span className="font-semibold text-[#173D32] break-words">
+                                                        {spotTitle}
+                                                      </span>
+                                                      {spot.isSelected ? (
+                                                        <span className="text-[11px] font-semibold text-[#173D32]">
+                                                          · Chosen
+                                                        </span>
+                                                      ) : null}
+                                                    </div>
+                                                    {spotAddress ? (
+                                                      <p className="mt-0.5 text-[11px] text-[#49635A] break-words">
+                                                        {spotAddress}
+                                                      </p>
+                                                    ) : null}
+                                                    {spot.note ? (
+                                                      <p className="mt-0.5 text-[11px] italic text-[#49635A]/90 break-words">
+                                                        {spot.note}
+                                                      </p>
+                                                    ) : null}
+                                                  </div>
+
+                                                  <div className="flex items-center gap-2 shrink-0">
+                                                    {!readOnly ? (
+                                                      <button
+                                                        type="button"
+                                                        disabled={isBusy}
+                                                        onClick={() =>
+                                                          handleToggleLocationChoice(activity, spot.id)
+                                                        }
+                                                        aria-pressed={Boolean(spot.isSelected)}
+                                                        aria-label={
+                                                          spot.isSelected
+                                                            ? `Unselect "${spotTitle}"`
+                                                            : `Choose "${spotTitle}"`
+                                                        }
+                                                        className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                                          spot.isSelected
+                                                            ? 'bg-[#173D32] text-[#F8F0DF]'
+                                                            : 'text-[#49635A] hover:bg-[#173D32]/8 hover:text-[#173D32]'
+                                                        }`}
+                                                      >
+                                                        <Star
+                                                          className={`h-3 w-3 ${
+                                                            spot.isSelected
+                                                              ? 'fill-[#D5B56E] text-[#D5B56E]'
+                                                              : ''
+                                                          }`}
+                                                        />
+                                                        {spot.isSelected ? 'Chosen' : 'Pick'}
+                                                      </button>
+                                                    ) : null}
+                                                    {spotHref ? (
+                                                      <a
+                                                        href={spotHref}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex min-h-[30px] items-center gap-1 font-medium text-[#173D32] underline decoration-[#D5B56E] underline-offset-2 hover:text-[#8B2838] whitespace-nowrap shrink-0"
+                                                      >
+                                                        Maps
+                                                        <ExternalLink className="h-3 w-3" />
+                                                      </a>
+                                                    ) : null}
+                                                  </div>
+                                                </li>
+                                              );
+                                            })}
+                                          </ul>
                                         </div>
                                       ) : null}
 

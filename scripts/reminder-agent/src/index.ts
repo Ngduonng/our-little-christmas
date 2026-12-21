@@ -298,6 +298,28 @@ async function main() {
 
     const activities: ActivityDigestItem[] = activitiesSnap.docs.map((actDoc) => {
       const a = actDoc.data();
+      let locationSummary = typeof a.locationName === 'string' ? a.locationName.trim() : '';
+      if (Array.isArray(a.locations) && a.locations.length > 0) {
+        const validNames = a.locations
+          .map((loc: unknown) => {
+            if (!loc || typeof loc !== 'object') return null;
+            const obj = loc as Record<string, unknown>;
+            const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+            const address = typeof obj.address === 'string' ? obj.address.trim() : '';
+            return {
+              label: name || address,
+              isSelected: Boolean(obj.isSelected),
+            };
+          })
+          .filter((item): item is { label: string; isSelected: boolean } => Boolean(item && item.label));
+
+        if (validNames.length === 1) {
+          locationSummary = validNames[0].label;
+        } else if (validNames.length > 1) {
+          const primary = validNames.find((x) => x.isSelected) ?? validNames[0];
+          locationSummary = `${primary.label} (+${validNames.length - 1} lựa chọn khác)`;
+        }
+      }
       return {
         id: actDoc.id,
         title: typeof a.title === 'string' ? a.title : '',
@@ -305,7 +327,7 @@ async function main() {
         startTime: typeof a.startTime === 'string' ? a.startTime : '',
         endTime: typeof a.endTime === 'string' ? a.endTime : '',
         category: typeof a.category === 'string' ? a.category : 'Other',
-        locationName: typeof a.locationName === 'string' ? a.locationName : '',
+        locationName: locationSummary,
         status: typeof a.status === 'string' ? a.status : 'Planned',
         sortOrder: typeof a.sortOrder === 'number' ? a.sortOrder : 0,
       };

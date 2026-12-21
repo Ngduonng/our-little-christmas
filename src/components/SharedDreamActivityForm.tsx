@@ -4,10 +4,13 @@ import {
   Landmark,
   Loader2,
   MapPin,
+  Plus,
   ShoppingBag,
   Sparkles,
+  Star,
   Ticket,
   TrainFront,
+  Trash2,
   Utensils,
 } from 'lucide-react';
 import {
@@ -20,10 +23,17 @@ import {
 import {
   ACTIVITY_TEMPLATES,
   activityToFormValues,
+  createEmptyLocationOption,
   createInitialActivityForm,
+  derivePrimaryLocation,
+  MAX_ACTIVITY_LOCATIONS,
+  normalizeActivityLocations,
   validateActivityInput,
+  validateLocationRows,
   type ActivityFormValues,
+  type ActivityLocationFormItem,
   type ActivityTemplate,
+  type LocationRowError,
 } from '../utils/dreamItinerary';
 import { formatVnd, parseVndInput } from '../utils/wishbook';
 import type { DreamActivityWriteInput } from '../lib/firestoreService';
@@ -107,12 +117,14 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
     mode === 'create' ? initialTemplateId ?? null : null
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [locationRowErrors, setLocationRowErrors] = useState<Record<number, LocationRowError>>({});
 
   useEffect(() => {
     if (mode === 'edit' && editingActivity) {
       setValues(activityToFormValues(editingActivity));
       setActiveTemplateId(null);
       setErrors({});
+      setLocationRowErrors({});
     }
   }, [mode, editingActivity]);
 
@@ -130,6 +142,68 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
     }
   };
 
+  const updateLocationField = <K extends keyof ActivityLocationFormItem>(
+    index: number,
+    field: K,
+    nextValue: ActivityLocationFormItem[K]
+  ) => {
+    setValues((prev) => {
+      const nextLocations = prev.locations.map((loc, idx) =>
+        idx === index ? { ...loc, [field]: nextValue } : loc
+      );
+      return { ...prev, locations: nextLocations };
+    });
+    if (locationRowErrors[index] || errors.locations) {
+      setLocationRowErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[index];
+        return copy;
+      });
+      setErrors((prev) => {
+        const copy = { ...prev };
+        delete copy.locations;
+        return copy;
+      });
+    }
+  };
+
+  const handleTogglePrimaryLocation = (index: number) => {
+    setValues((prev) => {
+      const currentlySelected = prev.locations[index]?.isSelected ?? false;
+      const nextLocations = prev.locations.map((loc, idx) => ({
+        ...loc,
+        isSelected: !currentlySelected && idx === index,
+      }));
+      return { ...prev, locations: nextLocations };
+    });
+  };
+
+  const handleAddLocationRow = () => {
+    if (values.locations.length >= MAX_ACTIVITY_LOCATIONS) return;
+    setValues((prev) => ({
+      ...prev,
+      locations: [...prev.locations, createEmptyLocationOption()],
+    }));
+  };
+
+  const handleRemoveLocationRow = (index: number) => {
+    setValues((prev) => {
+      if (prev.locations.length <= 1) {
+        return { ...prev, locations: [createEmptyLocationOption()] };
+      }
+      const nextLocations = prev.locations.filter((_, idx) => idx !== index);
+      return { ...prev, locations: nextLocations };
+    });
+    setLocationRowErrors({});
+    if (errors.locations) {
+      setErrors((prev) => {
+        const copy = { ...prev };
+        delete copy.locations;
+        return copy;
+      });
+    }
+  };
+
   const applyTemplate = (template: ActivityTemplate) => {
     setActiveTemplateId(template.id);
     setValues((prev) => ({
@@ -141,6 +215,7 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
       notes: template.defaults.notes ?? '',
     }));
     setErrors({});
+    setLocationRowErrors({});
   };
 
   const parsedCostPreview = parseVndInput(values.estimatedCost);
@@ -149,10 +224,14 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
     Number.isFinite(parsedCostPreview) &&
     parsedCostPreview > 0;
 
+  const isFoodCategory = values.category === 'Food';
+  const hasMultipleLocations = values.locations.length > 1;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
 
+    const { rowErrors } = validateLocationRows(values.locations);
     const validationErrors = validateActivityInput({
       title: values.title,
       date: values.date,
@@ -163,15 +242,22 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
       locationName: values.locationName,
       address: values.address,
       mapsUrl: values.mapsUrl,
+      locations: values.locations,
       notes: values.notes,
       estimatedCost: values.estimatedCost,
     });
+    setLocationRowErrors(rowErrors);
     setErrors(validationErrors);
-    if (Object.keys(validationErrors).length > 0) return;
+    if (Object.keys(validationErrors).length > 0 || Object.keys(rowErrors).length > 0) return;
 
     const estimatedCost = values.estimatedCost.trim()
       ? Math.max(0, Math.round(parseVndInput(values.estimatedCost)))
       : 0;
+
+    const normalizedLocations = normalizeActivityLocations({
+      locations: values.locations,
+    });
+    const primaryLocation = derivePrimaryLocation(normalizedLocations);
 
     await onSubmit({
       title: values.title.trim(),
@@ -179,9 +265,10 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
       startTime: values.startTime.trim(),
       endTime: values.endTime.trim(),
       category: values.category,
-      locationName: values.locationName.trim(),
-      address: values.address.trim(),
-      mapsUrl: values.mapsUrl.trim(),
+      locationName: primaryLocation.locationName,
+      address: primaryLocation.address,
+      mapsUrl: primaryLocation.mapsUrl,
+      locations: normalizedLocations,
       notes: values.notes.trim(),
       estimatedCost,
       currencyCode: editingActivity?.currencyCode || 'VND',
@@ -230,7 +317,11 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
           type="text"
           value={values.title}
           onChange={(e) => updateField('title', e.target.value)}
-          placeholder="e.g. Breakfast at pine hill cafe"
+          placeholder={
+            isFoodCategory
+              ? 'e.g. Bánh mì xíu mại, Lẩu gà lá é, or Morning Coffee'
+              : 'e.g. Breakfast at pine hill cafe'
+          }
           maxLength={120}
           disabled={submitting}
           className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
@@ -315,71 +406,206 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
         {errors.category ? <p className="mt-1 text-xs text-[#8B2838]">{errors.category}</p> : null}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="activity-location" className="block text-xs font-semibold text-[#173D32]">
-            Location name
-          </label>
-          <div className="relative mt-1.5">
-            <MapPin className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#49635A]/60" />
-            <input
-              id="activity-location"
-              type="text"
-              value={values.locationName}
-              onChange={(e) => updateField('locationName', e.target.value)}
-              placeholder="e.g. Xuan Huong Lake"
-              maxLength={140}
-              disabled={submitting}
-              className="min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white py-2.5 pr-3.5 pl-9 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
-            />
+      {/* Multi-location places & backup options */}
+      <div className="border-t border-[#173D32]/10 pt-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-[#173D32]">
+              {isFoodCategory ? 'Restaurants / Shop Options' : 'Places / Location Options'}
+              {values.locations.length > 1 ? ` (${values.locations.length})` : ''}
+            </p>
+            <p className="mt-0.5 text-xs text-[#49635A]">
+              {isFoodCategory
+                ? 'Save multiple quán or backup spots for the same dish so you can pick the closest one on the go.'
+                : 'Add one location or multiple spot options for easy routing. Leave Maps link blank to auto-search.'}
+            </p>
           </div>
-          {errors.locationName ? (
-            <p className="mt-1 text-xs text-[#8B2838]">{errors.locationName}</p>
-          ) : null}
+          <button
+            type="button"
+            disabled={submitting || values.locations.length >= MAX_ACTIVITY_LOCATIONS}
+            onClick={handleAddLocationRow}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#173D32]/18 bg-white px-3 py-1.5 text-xs font-semibold text-[#173D32] transition-colors hover:bg-[#F8F0DF] disabled:opacity-45 whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5 text-[#8B2838]" />
+            {isFoodCategory ? 'Add another shop' : 'Add another place'}
+          </button>
         </div>
 
-        <div>
-          <label htmlFor="activity-address" className="block text-xs font-semibold text-[#173D32]">
-            Address
-          </label>
-          <input
-            id="activity-address"
-            type="text"
-            value={values.address}
-            onChange={(e) => updateField('address', e.target.value)}
-            placeholder="Street, ward, or city"
-            maxLength={240}
-            disabled={submitting}
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
-          />
-          {errors.address ? <p className="mt-1 text-xs text-[#8B2838]">{errors.address}</p> : null}
+        <div className="mt-3 space-y-3">
+          {values.locations.map((loc, idx) => {
+            const rowErr = locationRowErrors[idx] ?? {};
+            const rowNumber = idx + 1;
+            const hasContent = Boolean(
+              loc.name.trim() || loc.address.trim() || loc.mapsUrl.trim() || loc.note.trim()
+            );
+            return (
+              <div
+                key={loc.id}
+                className={`rounded-2xl border p-3.5 transition-colors ${
+                  loc.isSelected
+                    ? 'border-[#173D32]/35 bg-[#173D32]/[0.03]'
+                    : 'border-[#173D32]/12 bg-white/75'
+                }`}
+              >
+                {hasMultipleLocations || hasContent ? (
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#173D32]">
+                      <MapPin className="h-3.5 w-3.5 text-[#8B2838]" />
+                      {hasMultipleLocations
+                        ? isFoodCategory
+                          ? `Shop option ${rowNumber}`
+                          : `Place option ${rowNumber}`
+                        : isFoodCategory
+                          ? 'Shop details'
+                          : 'Location details'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {hasMultipleLocations ? (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleTogglePrimaryLocation(idx)}
+                          aria-pressed={loc.isSelected}
+                          className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            loc.isSelected
+                              ? 'bg-[#173D32] text-[#F8F0DF]'
+                              : 'text-[#49635A] hover:bg-[#173D32]/8 hover:text-[#173D32]'
+                          }`}
+                        >
+                          <Star
+                            className={`h-3 w-3 ${loc.isSelected ? 'fill-[#D5B56E] text-[#D5B56E]' : ''}`}
+                          />
+                          {loc.isSelected ? 'Preferred' : 'Set preferred'}
+                        </button>
+                      ) : null}
+                      {hasMultipleLocations || hasContent ? (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleRemoveLocationRow(idx)}
+                          aria-label={`Remove location option ${rowNumber}`}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[#8B2838] hover:bg-[#8B2838]/10 whitespace-nowrap shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {hasMultipleLocations ? 'Remove' : 'Clear'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`activity-loc-name-${idx}`}
+                      className="block text-xs font-semibold text-[#173D32]"
+                    >
+                      {isFoodCategory ? 'Shop / restaurant name' : 'Location name'}
+                    </label>
+                    <input
+                      id={`activity-loc-name-${idx}`}
+                      type="text"
+                      value={loc.name}
+                      onChange={(e) => updateLocationField(idx, 'name', e.target.value)}
+                      placeholder={
+                        isFoodCategory
+                          ? idx === 0
+                            ? 'e.g. Bánh mì xíu mại Hoàng Diệu'
+                            : 'e.g. Quán Cô Sương (backup)'
+                          : 'e.g. Xuan Huong Lake'
+                      }
+                      maxLength={140}
+                      disabled={submitting}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
+                    />
+                    {rowErr.name ? (
+                      <p className="mt-1 text-xs text-[#8B2838]">{rowErr.name}</p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`activity-loc-address-${idx}`}
+                      className="block text-xs font-semibold text-[#173D32]"
+                    >
+                      Address
+                    </label>
+                    <input
+                      id={`activity-loc-address-${idx}`}
+                      type="text"
+                      value={loc.address}
+                      onChange={(e) => updateLocationField(idx, 'address', e.target.value)}
+                      placeholder="Street, ward, or area"
+                      maxLength={240}
+                      disabled={submitting}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
+                    />
+                    {rowErr.address ? (
+                      <p className="mt-1 text-xs text-[#8B2838]">{rowErr.address}</p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`activity-loc-maps-${idx}`}
+                      className="block text-xs font-semibold text-[#173D32]"
+                    >
+                      Google Maps link (optional)
+                    </label>
+                    <input
+                      id={`activity-loc-maps-${idx}`}
+                      type="url"
+                      value={loc.mapsUrl}
+                      onChange={(e) => updateLocationField(idx, 'mapsUrl', e.target.value)}
+                      placeholder="https://maps.app.goo.gl/..."
+                      maxLength={1000}
+                      disabled={submitting}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
+                    />
+                    {rowErr.mapsUrl ? (
+                      <p className="mt-1 text-xs text-[#8B2838]">{rowErr.mapsUrl}</p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`activity-loc-note-${idx}`}
+                      className="block text-xs font-semibold text-[#173D32]"
+                    >
+                      Quick note (optional)
+                    </label>
+                    <input
+                      id={`activity-loc-note-${idx}`}
+                      type="text"
+                      value={loc.note}
+                      onChange={(e) => updateLocationField(idx, 'note', e.target.value)}
+                      placeholder={
+                        isFoodCategory
+                          ? 'e.g. Gần khách sạn, mở 06:00–10:00'
+                          : 'e.g. Parking entrance, backup option'
+                      }
+                      maxLength={200}
+                      disabled={submitting}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
+                    />
+                    {rowErr.note ? (
+                      <p className="mt-1 text-xs text-[#8B2838]">{rowErr.note}</p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
+
+        {errors.locations ? (
+          <p className="mt-2 text-xs text-[#8B2838]">{errors.locations}</p>
+        ) : null}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="activity-maps-url" className="block text-xs font-semibold text-[#173D32]">
-            Google Maps link (optional)
-          </label>
-          <input
-            id="activity-maps-url"
-            type="url"
-            value={values.mapsUrl}
-            onChange={(e) => updateField('mapsUrl', e.target.value)}
-            placeholder="https://maps.app.goo.gl/..."
-            maxLength={1000}
-            disabled={submitting}
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#173D32]/18 bg-white px-3.5 py-2.5 text-sm text-[#173D32] placeholder:text-[#49635A]/60 focus:border-[#173D32] focus:outline-none"
-          />
-          {errors.mapsUrl ? (
-            <p className="mt-1 text-xs text-[#8B2838]">{errors.mapsUrl}</p>
-          ) : (
-            <p className="mt-1 text-[11px] text-[#49635A]">
-              Leave blank to generate a search link from the location or address.
-            </p>
-          )}
-        </div>
-
         <div>
           <label htmlFor="activity-cost" className="block text-xs font-semibold text-[#173D32]">
             Estimated cost (VND)
@@ -402,34 +628,34 @@ export const SharedDreamActivityForm: React.FC<SharedDreamActivityFormProps> = (
             </p>
           ) : null}
         </div>
-      </div>
 
-      {mode === 'edit' ? (
-        <div>
-          <span className="block text-xs font-semibold text-[#173D32]">Status</span>
-          <div className="mt-1.5 grid grid-cols-3 gap-2">
-            {ACTIVITY_STATUSES.map((st: ActivityStatus) => (
-              <button
-                key={st}
-                type="button"
-                disabled={submitting}
-                onClick={() => updateField('status', st)}
-                className={`min-h-[42px] rounded-xl border text-xs font-semibold transition-colors ${
-                  values.status === st
-                    ? st === 'Done'
-                      ? 'border-[#173D32] bg-[#173D32] text-[#F8F0DF]'
-                      : st === 'Skipped'
-                        ? 'border-[#8B2838] bg-[#8B2838] text-white'
-                        : 'border-[#173D32] bg-[#173D32]/10 text-[#173D32]'
-                    : 'border-[#173D32]/15 bg-white text-[#49635A] hover:bg-[#F8F0DF]'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+        {mode === 'edit' ? (
+          <div>
+            <span className="block text-xs font-semibold text-[#173D32]">Status</span>
+            <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+              {ACTIVITY_STATUSES.map((st: ActivityStatus) => (
+                <button
+                  key={st}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => updateField('status', st)}
+                  className={`min-h-[44px] rounded-xl border text-xs font-semibold transition-colors ${
+                    values.status === st
+                      ? st === 'Done'
+                        ? 'border-[#173D32] bg-[#173D32] text-[#F8F0DF]'
+                        : st === 'Skipped'
+                          ? 'border-[#8B2838] bg-[#8B2838] text-white'
+                          : 'border-[#173D32] bg-[#173D32]/10 text-[#173D32]'
+                      : 'border-[#173D32]/15 bg-white text-[#49635A] hover:bg-[#F8F0DF]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       <div>
         <label htmlFor="activity-notes" className="block text-xs font-semibold text-[#173D32]">

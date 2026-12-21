@@ -2,6 +2,7 @@ import {
   ACTIVITY_CATEGORIES,
   ACTIVITY_STATUSES,
   type ActivityCategory,
+  type ActivityLocation,
   type ActivityStatus,
   type SharedDreamActivity,
 } from '../types/models';
@@ -10,6 +11,7 @@ import { isValidHttpUrl, parseVndInput, type ValidationErrors } from './wishbook
 export const DEFAULT_ACTIVITY_CURRENCY = 'VND';
 export const MAX_ACTIVITY_COST_VND = 100_000_000_000;
 export const MAX_BATCH_WRITE_OPS = 450;
+export const MAX_ACTIVITY_LOCATIONS = 15;
 
 export type ActivityTemplateId =
   | 'meal'
@@ -17,6 +19,15 @@ export type ActivityTemplateId =
   | 'transport'
   | 'hotel'
   | 'custom';
+
+export interface ActivityLocationFormItem {
+  id: string;
+  name: string;
+  address: string;
+  mapsUrl: string;
+  note: string;
+  isSelected: boolean;
+}
 
 export interface ActivityFormValues {
   title: string;
@@ -27,6 +38,7 @@ export interface ActivityFormValues {
   locationName: string;
   address: string;
   mapsUrl: string;
+  locations: ActivityLocationFormItem[];
   notes: string;
   estimatedCost: string;
   status: ActivityStatus;
@@ -112,8 +124,16 @@ export type ActivityFormErrorKey =
   | 'locationName'
   | 'address'
   | 'mapsUrl'
+  | 'locations'
   | 'notes'
   | 'estimatedCost';
+
+export interface LocationRowError {
+  name?: string;
+  address?: string;
+  mapsUrl?: string;
+  note?: string;
+}
 
 export interface ActivitySortable {
   id: string;
@@ -265,6 +285,172 @@ export function isExplicitMapsUrl(mapsUrl?: string): boolean {
   return Boolean(explicit && isValidHttpUrl(explicit));
 }
 
+let locationCounter = 0;
+
+export function createLocationId(): string {
+  locationCounter += 1;
+  return `loc_${Date.now().toString(36)}_${locationCounter.toString(36)}`;
+}
+
+export function createEmptyLocationOption(id?: string): ActivityLocationFormItem {
+  return {
+    id: id ?? createLocationId(),
+    name: '',
+    address: '',
+    mapsUrl: '',
+    note: '',
+    isSelected: false,
+  };
+}
+
+/**
+ * Normalizes Firestore activity location data into a clean, bounded ActivityLocation list.
+ * Automatically migrates legacy single-location fields (locationName / address / mapsUrl)
+ * when the `locations` array is absent.
+ */
+export function normalizeActivityLocations(raw: {
+  locations?: unknown;
+  locationName?: string;
+  address?: string;
+  mapsUrl?: string;
+}): ActivityLocation[] {
+  const result: ActivityLocation[] = [];
+
+  if (Array.isArray(raw.locations)) {
+    let hasSelected = false;
+    for (let i = 0; i < raw.locations.length && result.length < MAX_ACTIVITY_LOCATIONS; i += 1) {
+      const entry = raw.locations[i];
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 140) : '';
+      const address = typeof obj.address === 'string' ? obj.address.trim().slice(0, 240) : '';
+      const mapsUrl = typeof obj.mapsUrl === 'string' ? obj.mapsUrl.trim().slice(0, 1000) : '';
+      const note = typeof obj.note === 'string' ? obj.note.trim().slice(0, 200) : '';
+      if (!name && !address && !mapsUrl && !note) continue;
+
+      const rawId = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : `loc_${i + 1}`;
+      const isSelected = Boolean(obj.isSelected) && !hasSelected;
+      if (isSelected) hasSelected = true;
+
+      const normalized: ActivityLocation = {
+        id: rawId,
+        name,
+        address,
+        mapsUrl,
+      };
+      if (note) normalized.note = note;
+      if (isSelected) normalized.isSelected = true;
+      result.push(normalized);
+    }
+    return result;
+  }
+
+  const legacyName = (raw.locationName ?? '').trim().slice(0, 140);
+  const legacyAddress = (raw.address ?? '').trim().slice(0, 240);
+  const legacyMapsUrl = (raw.mapsUrl ?? '').trim().slice(0, 1000);
+  if (legacyName || legacyAddress || legacyMapsUrl) {
+    result.push({
+      id: 'loc_primary',
+      name: legacyName,
+      address: legacyAddress,
+      mapsUrl: legacyMapsUrl,
+    });
+  }
+  return result;
+}
+
+/**
+ * Derives legacy single-location fields from a multi-location list so email digests
+ * and legacy readers always show the preferred (or first) spot.
+ */
+export function derivePrimaryLocation(locations: ReadonlyArray<ActivityLocation>): {
+  locationName: string;
+  address: string;
+  mapsUrl: string;
+} {
+  if (locations.length === 0) {
+    return { locationName: '', address: '', mapsUrl: '' };
+  }
+  const chosen = locations.find((loc) => loc.isSelected) ?? locations[0];
+  return {
+    locationName: chosen.name.trim(),
+    address: chosen.address.trim(),
+    mapsUrl: chosen.mapsUrl.trim(),
+  };
+}
+
+/**
+ * Toggles which spot is marked as the chosen / preferred place on an activity.
+ * Clicking an unselected spot selects it and clears others; clicking the already-selected spot clears it.
+ */
+export function toggleSelectedLocation(
+  locations: ReadonlyArray<ActivityLocation>,
+  targetId: string
+): ActivityLocation[] {
+  const target = locations.find((loc) => loc.id === targetId);
+  if (!target) return locations.slice();
+  const nextSelected = !target.isSelected;
+  return locations.map((loc) => {
+    const copy: ActivityLocation = {
+      id: loc.id,
+      name: loc.name,
+      address: loc.address,
+      mapsUrl: loc.mapsUrl,
+    };
+    if (loc.note) copy.note = loc.note;
+    if (nextSelected && loc.id === targetId) {
+      copy.isSelected = true;
+    }
+    return copy;
+  });
+}
+
+export function validateLocationRows(
+  locations: ReadonlyArray<Pick<ActivityLocationFormItem, 'name' | 'address' | 'mapsUrl' | 'note'>>
+): { rowErrors: Record<number, LocationRowError>; listError?: string } {
+  const rowErrors: Record<number, LocationRowError> = {};
+  if (locations.length > MAX_ACTIVITY_LOCATIONS) {
+    return {
+      rowErrors,
+      listError: `You can add up to ${MAX_ACTIVITY_LOCATIONS} places per activity.`,
+    };
+  }
+
+  locations.forEach((loc, idx) => {
+    const err: LocationRowError = {};
+    const name = loc.name.trim();
+    const address = loc.address.trim();
+    const mapsUrl = loc.mapsUrl.trim();
+    const note = loc.note.trim();
+
+    if (name.length > 140) {
+      err.name = 'Place name must be 140 characters or fewer.';
+    }
+    if (address.length > 240) {
+      err.address = 'Address must be 240 characters or fewer.';
+    }
+    if (mapsUrl) {
+      if (mapsUrl.length > 1000) {
+        err.mapsUrl = 'Google Maps link must be 1,000 characters or fewer.';
+      } else if (!isValidHttpUrl(mapsUrl)) {
+        err.mapsUrl = 'Link must start with http:// or https://.';
+      }
+    }
+    if (note.length > 200) {
+      err.note = 'Short note must be 200 characters or fewer.';
+    }
+    if (note && !name && !address && !mapsUrl) {
+      err.name = 'Enter a place name, address, or Maps link for this option.';
+    }
+
+    if (Object.keys(err).length > 0) {
+      rowErrors[idx] = err;
+    }
+  });
+
+  return { rowErrors };
+}
+
 export function createInitialActivityForm(
   defaultDate: string,
   template?: ActivityTemplate
@@ -280,6 +466,7 @@ export function createInitialActivityForm(
     locationName: d?.locationName ?? '',
     address: d?.address ?? '',
     mapsUrl: d?.mapsUrl ?? '',
+    locations: [createEmptyLocationOption()],
     notes: d?.notes ?? '',
     estimatedCost: d?.estimatedCost ?? '',
     status: 'Planned',
@@ -287,6 +474,25 @@ export function createInitialActivityForm(
 }
 
 export function activityToFormValues(activity: SharedDreamActivity): ActivityFormValues {
+  const normalized = normalizeActivityLocations({
+    locations: activity.locations,
+    locationName: activity.locationName,
+    address: activity.address,
+    mapsUrl: activity.mapsUrl,
+  });
+
+  const formLocations: ActivityLocationFormItem[] =
+    normalized.length > 0
+      ? normalized.map((loc) => ({
+          id: loc.id,
+          name: loc.name,
+          address: loc.address,
+          mapsUrl: loc.mapsUrl,
+          note: loc.note ?? '',
+          isSelected: Boolean(loc.isSelected),
+        }))
+      : [createEmptyLocationOption()];
+
   return {
     title: activity.title,
     date: activity.date,
@@ -296,6 +502,7 @@ export function activityToFormValues(activity: SharedDreamActivity): ActivityFor
     locationName: activity.locationName,
     address: activity.address,
     mapsUrl: activity.mapsUrl,
+    locations: formLocations,
     notes: activity.notes,
     estimatedCost: activity.estimatedCost > 0 ? String(Math.round(activity.estimatedCost)) : '',
     status: activity.status,
@@ -312,6 +519,7 @@ export function validateActivityInput(input: {
   locationName: string;
   address: string;
   mapsUrl: string;
+  locations?: ReadonlyArray<Pick<ActivityLocationFormItem, 'name' | 'address' | 'mapsUrl' | 'note'>>;
   notes: string;
   estimatedCost: string | number;
 }): ValidationErrors<ActivityFormErrorKey> {
@@ -356,20 +564,29 @@ export function validateActivityInput(input: {
     errors.status = 'Please choose a valid status.';
   }
 
-  if (input.locationName.trim().length > 140) {
-    errors.locationName = 'Location name must be 140 characters or fewer.';
-  }
+  if (input.locations) {
+    const { rowErrors, listError } = validateLocationRows(input.locations);
+    if (listError) {
+      errors.locations = listError;
+    } else if (Object.keys(rowErrors).length > 0) {
+      errors.locations = 'Please check the highlighted place details.';
+    }
+  } else {
+    if (input.locationName.trim().length > 140) {
+      errors.locationName = 'Location name must be 140 characters or fewer.';
+    }
 
-  if (input.address.trim().length > 240) {
-    errors.address = 'Address must be 240 characters or fewer.';
-  }
+    if (input.address.trim().length > 240) {
+      errors.address = 'Address must be 240 characters or fewer.';
+    }
 
-  const mapsUrl = input.mapsUrl.trim();
-  if (mapsUrl) {
-    if (mapsUrl.length > 1000) {
-      errors.mapsUrl = 'Google Maps link must be 1,000 characters or fewer.';
-    } else if (!isValidHttpUrl(mapsUrl)) {
-      errors.mapsUrl = 'Link must start with http:// or https://.';
+    const mapsUrl = input.mapsUrl.trim();
+    if (mapsUrl) {
+      if (mapsUrl.length > 1000) {
+        errors.mapsUrl = 'Google Maps link must be 1,000 characters or fewer.';
+      } else if (!isValidHttpUrl(mapsUrl)) {
+        errors.mapsUrl = 'Link must start with http:// or https://.';
+      }
     }
   }
 

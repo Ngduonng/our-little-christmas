@@ -21,6 +21,7 @@ import {
 import {
   OperationType,
   type ActivityCategory,
+  type ActivityLocation,
   type ActivityStatus,
   type Couple,
   type DreamExpense,
@@ -45,6 +46,8 @@ import {
   chunkBatchItems,
   compareActivities,
   DEFAULT_ACTIVITY_CURRENCY,
+  derivePrimaryLocation,
+  normalizeActivityLocations,
 } from '../utils/dreamItinerary';
 import {
   DEFAULT_REMINDER_DAYS_BEFORE,
@@ -982,6 +985,13 @@ export function subscribeDreamActivities(
             typeof d.sortOrder === 'number' && Number.isFinite(d.sortOrder) && d.sortOrder >= 0
               ? d.sortOrder
               : 0;
+          const locations = normalizeActivityLocations({
+            locations: d.locations,
+            locationName: typeof d.locationName === 'string' ? d.locationName : '',
+            address: typeof d.address === 'string' ? d.address : '',
+            mapsUrl: typeof d.mapsUrl === 'string' ? d.mapsUrl : '',
+          });
+          const primaryLoc = derivePrimaryLocation(locations);
           return {
             id: docSnap.id,
             dreamId,
@@ -991,9 +1001,10 @@ export function subscribeDreamActivities(
             startTime: d.startTime ?? '',
             endTime: d.endTime ?? '',
             category: (d.category as ActivityCategory) ?? 'Other',
-            locationName: d.locationName ?? '',
-            address: d.address ?? '',
-            mapsUrl: d.mapsUrl ?? '',
+            locationName: primaryLoc.locationName || (d.locationName ?? ''),
+            address: primaryLoc.address || (d.address ?? ''),
+            mapsUrl: primaryLoc.mapsUrl || (d.mapsUrl ?? ''),
+            locations,
             notes: d.notes ?? '',
             estimatedCost,
             currencyCode:
@@ -1030,11 +1041,33 @@ export interface DreamActivityWriteInput {
   locationName: string;
   address: string;
   mapsUrl: string;
+  locations?: ActivityLocation[];
   notes: string;
   estimatedCost: number;
   currencyCode?: string;
   status: ActivityStatus;
   sortOrder: number;
+}
+
+function resolveActivityLocationWriteFields(input: DreamActivityWriteInput): {
+  locationName: string;
+  address: string;
+  mapsUrl: string;
+  locations: ActivityLocation[];
+} {
+  const normalizedLocations = normalizeActivityLocations({
+    locations: input.locations,
+    locationName: input.locationName,
+    address: input.address,
+    mapsUrl: input.mapsUrl,
+  });
+  const primary = derivePrimaryLocation(normalizedLocations);
+  return {
+    locationName: primary.locationName,
+    address: primary.address,
+    mapsUrl: primary.mapsUrl,
+    locations: normalizedLocations,
+  };
 }
 
 export async function createDreamActivity(
@@ -1045,6 +1078,7 @@ export async function createDreamActivity(
 ): Promise<string> {
   const { db } = requireFirebase();
   const path = `sharedDreams/${dreamId}/activities`;
+  const locFields = resolveActivityLocationWriteFields(input);
   try {
     const ref = await addDoc(collection(db, 'sharedDreams', dreamId, 'activities'), {
       coupleId,
@@ -1054,9 +1088,10 @@ export async function createDreamActivity(
       startTime: input.startTime.trim(),
       endTime: input.endTime.trim(),
       category: input.category,
-      locationName: input.locationName.trim(),
-      address: input.address.trim(),
-      mapsUrl: input.mapsUrl.trim(),
+      locationName: locFields.locationName,
+      address: locFields.address,
+      mapsUrl: locFields.mapsUrl,
+      locations: locFields.locations,
       notes: input.notes.trim(),
       estimatedCost:
         Number.isFinite(input.estimatedCost) && input.estimatedCost >= 0
@@ -1082,6 +1117,7 @@ export async function updateDreamActivity(
 ): Promise<void> {
   const { db } = requireFirebase();
   const path = `sharedDreams/${dreamId}/activities/${activityId}`;
+  const locFields = resolveActivityLocationWriteFields(input);
   try {
     await updateDoc(doc(db, 'sharedDreams', dreamId, 'activities', activityId), {
       title: input.title.trim(),
@@ -1089,9 +1125,10 @@ export async function updateDreamActivity(
       startTime: input.startTime.trim(),
       endTime: input.endTime.trim(),
       category: input.category,
-      locationName: input.locationName.trim(),
-      address: input.address.trim(),
-      mapsUrl: input.mapsUrl.trim(),
+      locationName: locFields.locationName,
+      address: locFields.address,
+      mapsUrl: locFields.mapsUrl,
+      locations: locFields.locations,
       notes: input.notes.trim(),
       estimatedCost:
         Number.isFinite(input.estimatedCost) && input.estimatedCost >= 0
@@ -1101,6 +1138,28 @@ export async function updateDreamActivity(
       status: input.status,
       sortOrder:
         Number.isFinite(input.sortOrder) && input.sortOrder >= 0 ? Math.round(input.sortOrder) : 0,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateDreamActivityLocations(
+  dreamId: string,
+  activityId: string,
+  locations: ActivityLocation[]
+): Promise<void> {
+  const { db } = requireFirebase();
+  const path = `sharedDreams/${dreamId}/activities/${activityId}`;
+  const normalized = normalizeActivityLocations({ locations });
+  const primary = derivePrimaryLocation(normalized);
+  try {
+    await updateDoc(doc(db, 'sharedDreams', dreamId, 'activities', activityId), {
+      locationName: primary.locationName,
+      address: primary.address,
+      mapsUrl: primary.mapsUrl,
+      locations: normalized,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

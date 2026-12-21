@@ -203,6 +203,15 @@ export type ActivityStatus = 'Planned' | 'Done' | 'Skipped';
 
 export const ACTIVITY_STATUSES: ActivityStatus[] = ['Planned', 'Done', 'Skipped'];
 
+export interface ActivityLocation {
+  id: string;
+  name: string;
+  address: string;
+  mapsUrl: string;
+  note?: string;
+  isSelected?: boolean;
+}
+
 export interface SharedDreamActivity {
   id: string;
   dreamId: string;
@@ -215,6 +224,7 @@ export interface SharedDreamActivity {
   locationName: string;
   address: string;
   mapsUrl: string;
+  locations: ActivityLocation[];
   notes: string;
   estimatedCost: number;
   currencyCode: string;

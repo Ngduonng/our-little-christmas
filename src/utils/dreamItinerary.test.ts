@@ -10,6 +10,7 @@ import {
   computeItineraryProgress,
   computeUntimedReorderUpdates,
   createInitialActivityForm,
+  derivePrimaryLocation,
   formatDurationLabel,
   formatLocalDateString,
   formatTimeRange,
@@ -19,7 +20,10 @@ import {
   isExplicitMapsUrl,
   isValidCalendarDate,
   isValidTimeString,
+  normalizeActivityLocations,
+  toggleSelectedLocation,
   validateActivityInput,
+  validateLocationRows,
 } from './dreamItinerary';
 
 test('calendar date and time validators handle real local dates and 24-hour times', () => {
@@ -207,11 +211,76 @@ test('sort order, untimed reordering, and batch chunking behave deterministicall
   assert.deepEqual(chunks, [[1, 2], [3, 4], [5]]);
 });
 
+test('multi-location helpers migrate legacy fields, support multiple Food shops, and toggle selection cleanly', () => {
+  // Legacy single-location activity migrates seamlessly
+  const migrated = normalizeActivityLocations({
+    locationName: 'Quán Hoàng Diệu',
+    address: '26 Hoàng Diệu, Đà Lạt',
+    mapsUrl: '',
+  });
+  assert.equal(migrated.length, 1);
+  assert.equal(migrated[0].name, 'Quán Hoàng Diệu');
+
+  // Multiple shops for one dish (with empty row stripped)
+  const spots = normalizeActivityLocations({
+    locations: [
+      { id: 's1', name: 'Quán Hoàng Diệu', address: '26 Hoàng Diệu', mapsUrl: '', note: 'Đông buổi sáng' },
+      { id: 's2', name: '   ', address: '', mapsUrl: '', note: '' },
+      { id: 's3', name: 'Quán Cô Sương', address: '14 Ánh Sáng', mapsUrl: 'https://maps.app.goo.gl/cosuong', isSelected: true },
+      { id: 's4', name: 'Quán Bé Linh', address: '37 Hoàng Diệu', mapsUrl: '' },
+    ],
+  });
+  assert.equal(spots.length, 3);
+  assert.equal(derivePrimaryLocation(spots).locationName, 'Quán Cô Sương');
+
+  // Toggle selection switches cleanly to another shop, and clicking again clears selection
+  const switched = toggleSelectedLocation(spots, 's4');
+  assert.equal(switched.find((s) => s.id === 's4')?.isSelected, true);
+  assert.equal(switched.find((s) => s.id === 's3')?.isSelected, undefined);
+  assert.equal(derivePrimaryLocation(switched).locationName, 'Quán Bé Linh');
+
+  const cleared = toggleSelectedLocation(switched, 's4');
+  assert.equal(cleared.some((s) => s.isSelected), false);
+  assert.equal(derivePrimaryLocation(cleared).locationName, 'Quán Hoàng Diệu');
+
+  // Row validation catches invalid Maps URL and note-only empty place
+  const { rowErrors } = validateLocationRows([
+    { name: 'Quán 1', address: 'Đà Lạt', mapsUrl: 'https://maps.google.com/?q=1', note: 'Gần hồ' },
+    { name: 'Quán 2', address: '', mapsUrl: 'javascript:alert(1)', note: '' },
+    { name: '', address: '', mapsUrl: '', note: 'Chỉ có ghi chú' },
+  ]);
+  assert.equal(rowErrors[0], undefined);
+  assert.ok(rowErrors[1]?.mapsUrl);
+  assert.ok(rowErrors[2]?.name);
+
+  // validateActivityInput succeeds with multiple valid shops
+  const validMulti = validateActivityInput({
+    title: 'Bánh mì xíu mại',
+    date: '2026-12-24',
+    startTime: '08:00',
+    endTime: '09:00',
+    category: 'Food',
+    status: 'Planned',
+    locationName: '',
+    address: '',
+    mapsUrl: '',
+    locations: [
+      { name: 'Quán Hoàng Diệu', address: '26 Hoàng Diệu', mapsUrl: '', note: 'Gần trung tâm' },
+      { name: 'Quán Cô Sương', address: '14 Ánh Sáng', mapsUrl: 'https://maps.google.com/?q=Co+Suong', note: 'Dự phòng' },
+    ],
+    notes: 'Ăn nóng mới ngon',
+    estimatedCost: '80.000',
+  });
+  assert.deepEqual(validMulti, {});
+});
+
 test('firestore.rules secures sharedDreams/{dreamId}/activities subcollection properly', () => {
   const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
   const rules = fs.readFileSync(rulesPath, 'utf8');
 
   assert.match(rules, /match \/activities\/\{activityId\}/);
+  assert.match(rules, /'locations'/);
+  assert.match(rules, /data\.locations is list && data\.locations\.size\(\) <= 15/);
   assert.match(rules, /parentDreamExists\(dreamId\)/);
   assert.match(rules, /parentDreamCoupleId\(dreamId\)/);
   assert.match(rules, /incoming\(\)\.createdBy == request\.auth\.uid/);

@@ -304,7 +304,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'coupleId', 'createdBy', 'title', 'date', 'startTime', 'endTime',
-          'category', 'locationName', 'address', 'mapsUrl', 'notes',
+          'category', 'locationName', 'address', 'mapsUrl', 'locations', 'notes',
           'estimatedCost', 'currencyCode', 'status', 'sortOrder', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.coupleId)
@@ -317,6 +317,7 @@ service cloud.firestore {
         && isOptionalString(data.locationName, 140)
         && isOptionalString(data.address, 240)
         && isValidUrlOrEmpty(data.mapsUrl)
+        && (!('locations' in data) || (data.locations is list && data.locations.size() <= 15))
         && isOptionalString(data.notes, 1200)
         && (data.estimatedCost is int || data.estimatedCost is float)
         && data.estimatedCost >= 0 && data.estimatedCost <= 100000000000
@@ -716,7 +717,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'date', 'startTime', 'endTime', 'category',
-            'locationName', 'address', 'mapsUrl', 'notes',
+            'locationName', 'address', 'mapsUrl', 'locations', 'notes',
             'estimatedCost', 'currencyCode', 'status', 'sortOrder', 'updatedAt'
           ]);
 
