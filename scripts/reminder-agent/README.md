@@ -1,13 +1,13 @@
 # Agent gửi Email nhắc lịch tự động (Miễn phí 100% — Không cần gói Firebase Blaze)
 
-Agent chạy tự động mỗi ngày lúc **08:00 sáng (giờ Việt Nam, GMT+7)** bằng **GitHub Actions**, đọc trực tiếp các **Shared Dreams** trạng thái `Planned` (kèm **lịch trình từng ngày `activities`**) từ Firestore và gửi email nhắc tới cả **Him** và **Her** qua **Gmail SMTP**.
+Agent chạy tự động mỗi ngày lúc **08:00 sáng (giờ Việt Nam, GMT+7)** bằng **GitHub Actions**, đọc trực tiếp các **Shared Dreams** trạng thái `Planned` sắp diễn ra vào **ngày mai (trước chuyến đi đúng 1 ngày)** kèm **lịch trình từng ngày `activities`** từ Firestore và gửi email phong cách Giáng Sinh tới cả **Him** và **Her** qua **Gmail SMTP**.
 
 ---
 
 ## Bước 1: Bật nhận nhắc trong ứng dụng Wishbook
 1. Cả **Him** và **Her** mở app → vào tab **Settings** → mục **Planned Dream Email Reminders**.
-2. Tick **Enable email reminders for me**, nhập email nhận nhắc của từng người.
-3. Chọn các mốc ngày muốn nhận nhắc (ví dụ `7 days before`, `3 days before`, `1 day before`, `On target day`) → bấm **Save Reminder Settings**.
+2. Tick **Enable email reminders for me**, nhập email nhận nhắc của từng người → bấm **Save Reminder Settings**.
+3. Hệ thống sẽ tự động gửi thư nhắc **trước ngày khởi hành đúng 1 ngày** (lúc 08:00 sáng GMT+7) cho mọi mục `Planned` có ngày đích.
 4. Nhớ publish file `firestore.rules` mới nhất lên Firebase Console nếu bạn chưa publish.
 
 ---

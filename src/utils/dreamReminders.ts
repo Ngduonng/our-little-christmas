@@ -1,12 +1,5 @@
-export const DEFAULT_REMINDER_DAYS_BEFORE: number[] = [7, 3, 1];
-
-export const REMINDER_DAY_OPTIONS: { days: number; label: string }[] = [
-  { days: 14, label: '14 days before' },
-  { days: 7, label: '7 days before' },
-  { days: 3, label: '3 days before' },
-  { days: 1, label: '1 day before' },
-  { days: 0, label: 'On target day' },
-];
+export const FIXED_REMINDER_DAYS_BEFORE: readonly number[] = [1];
+export const DEFAULT_REMINDER_DAYS_BEFORE: number[] = [1];
 
 export const MIN_REMINDER_DAYS = 0;
 export const MAX_REMINDER_DAYS = 60;
@@ -58,6 +51,13 @@ export function formatDateInTimeZone(
   return `${year}-${month}-${day}`;
 }
 
+export function formatVietnameseDisplayDate(dateStr: string): string {
+  const trimmed = dateStr.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const [y, m, d] = trimmed.split('-');
+  return `${d}/${m}/${y}`;
+}
+
 function parseYyyyMmDdToUtcDayIndex(raw: string): number | null {
   const trimmed = raw.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
@@ -97,19 +97,20 @@ export function buildReminderLogId(
 
 /**
  * Determines whether a Planned dream should trigger an email reminder today.
- * Returns the exact matching milestone (daysBefore) or null.
+ * Defaults strictly to 1 day before the target date.
  */
 export function findDueReminderMilestone(input: {
   status: string;
   targetDate: string;
   todayDate: string;
-  reminderDaysBefore: ReadonlyArray<number>;
+  reminderDaysBefore?: ReadonlyArray<number>;
   alreadySentDays?: ReadonlyArray<number>;
 }): number | null {
   if (input.status !== 'Planned') return null;
   const diffDays = daysUntilTargetDate(input.targetDate, input.todayDate);
   if (diffDays === null || diffDays < 0) return null;
-  if (!input.reminderDaysBefore.includes(diffDays)) return null;
+  const allowedDays = input.reminderDaysBefore ?? FIXED_REMINDER_DAYS_BEFORE;
+  if (!allowedDays.includes(diffDays)) return null;
   if (input.alreadySentDays && input.alreadySentDays.includes(diffDays)) return null;
   return diffDays;
 }
@@ -124,9 +125,9 @@ export function escapeHtml(raw: string): string {
 }
 
 export function formatReminderTimingText(daysBefore: number): string {
-  if (daysBefore === 0) return 'today';
-  if (daysBefore === 1) return 'tomorrow (1 day left)';
-  return `in ${daysBefore} days`;
+  if (daysBefore === 0) return 'Hôm nay là ngày hẹn';
+  if (daysBefore === 1) return 'Ngày mai lên đường';
+  return `Còn ${daysBefore} ngày nữa`;
 }
 
 export function buildDreamReminderEmail(input: {
@@ -136,64 +137,104 @@ export function buildDreamReminderEmail(input: {
   daysBefore: number;
   appUrl?: string;
 }): { subject: string; html: string; text: string } {
+  const title = input.dreamTitle.trim() || 'Shared Dream';
   const timing = formatReminderTimingText(input.daysBefore);
-  const safeTitle = escapeHtml(input.dreamTitle.trim() || 'Shared Dream');
+  const displayDate = formatVietnameseDisplayDate(input.targetDate);
+  const safeTitle = escapeHtml(title);
   const safeDesc = escapeHtml(input.dreamDescription.trim());
-  const safeDate = escapeHtml(input.targetDate);
+  const safeDate = escapeHtml(displayDate);
   const safeAppUrl =
     input.appUrl && /^https?:\/\//.test(input.appUrl.trim())
       ? input.appUrl.trim()
       : '';
 
+  const sansFont =
+    "'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,'Helvetica Neue',Arial,sans-serif";
+
   const subject =
-    input.daysBefore === 0
-      ? `Today is the day: ${input.dreamTitle.trim()}`
-      : `Reminder (${timing}): ${input.dreamTitle.trim()}`;
+    input.daysBefore === 1
+      ? `🎄 Ngày mai đến hẹn rồi: ${title}`
+      : input.daysBefore === 0
+        ? `🎄 Hôm nay là ngày hẹn: ${title}`
+        : `🎄 Nhắc lịch (${timing}): ${title}`;
 
   const descBlock = safeDesc
-    ? `<p style="margin:12px 0 0;color:#49635A;font-size:14px;line-height:1.6;">${safeDesc}</p>`
-    : '';
+    ? `<p style="margin:0;font-family:${sansFont};color:#24443B;font-size:15px;line-height:1.68;">${safeDesc}</p>`
+    : `<p style="margin:0;font-family:${sansFont};color:#24443B;font-size:15px;line-height:1.68;">Chỉ còn một đêm nữa thôi là đến lịch hẹn đặc biệt của hai bạn rồi. Cùng kiểm tra lại lịch trình và chuẩn bị thật chu đáo nhé!</p>`;
+
   const ctaBlock = safeAppUrl
-    ? `<div style="margin-top:24px;"><a href="${escapeHtml(safeAppUrl)}" style="display:inline-block;background:#173D32;color:#F8F0DF;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:14px;font-weight:600;">Open Our Wishbook</a></div>`
+    ? `<tr><td align="center" style="padding:24px 28px 6px;"><a href="${escapeHtml(safeAppUrl)}" style="display:inline-block;background-color:#9B2335;color:#FFF9EE;font-family:${sansFont};text-decoration:none;padding:13px 26px;border-radius:12px;border:1px solid #D9B66C;font-size:14px;font-weight:700;">&#127876; Mở Our Little Christmas Wishbook</a></td></tr>`
     : '';
 
   const html = `<!doctype html>
-<html lang="en">
-  <body style="margin:0;padding:24px;background:#F8F0DF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#173D32;">
-    <div style="max-width:540px;margin:0 auto;background:#FCF8EF;border:1px solid rgba(23,61,50,0.14);border-radius:18px;padding:28px;">
-      <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#8B2838;">
-        Our Little Christmas Wishbook
-      </p>
-      <h1 style="margin:10px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:600;color:#173D32;">
-        ${safeTitle}
-      </h1>
-      <p style="margin:8px 0 0;font-size:14px;color:#8B2838;font-weight:600;">
-        Coming up ${escapeHtml(timing)} · Target date: ${safeDate}
-      </p>
-      ${descBlock}
-      <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#49635A;">
-        Take a moment to check your day-by-day itinerary and shared expenses together before the big day arrives.
-      </p>
-      ${ctaBlock}
-      <p style="margin:26px 0 0;padding-top:16px;border-top:1px solid rgba(23,61,50,0.12);font-size:11px;color:#49635A;">
-        You received this email because Planned Dream Reminders are enabled in your Wishbook Settings.
-      </p>
-    </div>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>${safeTitle}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#0F2922;font-family:${sansFont};color:#14382E;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0F2922;padding:28px 14px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;background-color:#FFFDF8;border:2px solid #D9B66C;border-radius:20px;overflow:hidden;">
+            <tr><td style="height:6px;background-color:#9B2335;font-size:0;line-height:0;">&nbsp;</td></tr>
+            <tr>
+              <td align="center" style="background-color:#14382E;padding:30px 28px 28px;border-bottom:3px solid #D9B66C;">
+                <p style="margin:0;font-family:${sansFont};font-size:14px;letter-spacing:0.35em;color:#F3DC9B;">&#10052; &#10022; &#9733; &#10022; &#10052;</p>
+                <p style="margin:12px 0 0;font-family:${sansFont};font-size:11px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#F3DC9B;">OUR LITTLE CHRISTMAS WISHBOOK</p>
+                <h1 style="margin:12px 0 0;font-family:${sansFont};font-size:26px;font-weight:700;line-height:1.32;color:#FFF9EE;text-wrap:balance;">${safeTitle}</h1>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px auto 0;background-color:#9B2335;border:1px solid #F3DC9B;border-radius:10px;">
+                  <tr>
+                    <td style="padding:9px 18px;font-family:${sansFont};font-size:13px;font-weight:700;color:#FFF9EE;text-align:center;">
+                      &#128276; ${escapeHtml(timing)} &nbsp;&bull;&nbsp; ${safeDate}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:26px 28px 0;">
+                ${descBlock}
+              </td>
+            </tr>
+            ${ctaBlock}
+            <tr>
+              <td align="center" style="padding:22px 28px 18px;">
+                <p style="margin:0;font-family:${sansFont};font-size:13px;line-height:1.6;color:#526C63;font-style:italic;">
+                  Chúc hai bạn có một hành trình thật ấm áp và đầy ắp kỷ niệm đẹp! &#10052;
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="background-color:#F7EFE0;padding:16px 28px;border-top:1px solid #E7DAC2;">
+                <p style="margin:0;font-family:${sansFont};font-size:12px;letter-spacing:0.25em;color:#9B2335;">&#10052; &middot; &#10022; &middot; &#10052;</p>
+                <p style="margin:8px 0 0;font-family:${sansFont};font-size:11px;line-height:1.55;color:#526C63;">
+                  Thư nhắc tự động gửi trước chuyến đi 1 ngày (08:00 GMT+7) cho các Shared Dream ở trạng thái Planned.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
   </body>
 </html>`;
 
   const textParts = [
-    `Our Little Christmas Wishbook — Planned Dream Reminder`,
+    `❄ OUR LITTLE CHRISTMAS WISHBOOK — NHẮC LỊCH CHUYẾN ĐI ❄`,
     ``,
-    `${input.dreamTitle.trim()}`,
-    `Coming up ${timing} (Target date: ${input.targetDate})`,
+    title,
+    `${timing} · Ngày hẹn: ${displayDate}`,
   ];
   if (input.dreamDescription.trim()) {
     textParts.push('', input.dreamDescription.trim());
   }
-  textParts.push('', 'Check your day-by-day itinerary and shared expenses together.');
+  textParts.push('', 'Cùng kiểm tra lại lịch trình từng ngày và chi phí chung của hai bạn nhé!');
   if (safeAppUrl) {
-    textParts.push('', `Open Wishbook: ${safeAppUrl}`);
+    textParts.push('', `Mở Our Little Christmas Wishbook: ${safeAppUrl}`);
   }
 
   return { subject, html, text: textParts.join('\n') };
@@ -202,19 +243,14 @@ export function buildDreamReminderEmail(input: {
 export function validateReminderSettingsInput(input: {
   reminderEmail: string;
   dreamRemindersEnabled: boolean;
-  reminderDaysBefore: ReadonlyArray<number>;
-}): { reminderEmail?: string; reminderDaysBefore?: string } {
-  const errors: { reminderEmail?: string; reminderDaysBefore?: string } = {};
+}): { reminderEmail?: string } {
+  const errors: { reminderEmail?: string } = {};
   const email = input.reminderEmail.trim();
 
   if (input.dreamRemindersEnabled && !email) {
     errors.reminderEmail = 'Please enter an email address to receive reminders.';
   } else if (email && !isValidReminderEmailOrEmpty(email)) {
     errors.reminderEmail = 'Please enter a valid email address.';
-  }
-
-  if (input.dreamRemindersEnabled && input.reminderDaysBefore.length === 0) {
-    errors.reminderDaysBefore = 'Please choose at least one reminder timing.';
   }
 
   return errors;

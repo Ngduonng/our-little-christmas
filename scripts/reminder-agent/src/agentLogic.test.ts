@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addDaysToYyyyMmDd,
   buildAgentReminderEmail,
   buildGeminiReminderPrompt,
   buildReminderLogId,
   daysUntilTargetDate,
   findDueReminderMilestone,
+  FIXED_REMINDER_DAYS_BEFORE,
   formatDateInTimeZone,
+  formatVietnameseDisplayDate,
   parseServiceAccountJson,
   summarizeItineraryForEmail,
 } from './agentLogic';
@@ -30,27 +33,49 @@ test('parseServiceAccountJson handles raw JSON, base64 JSON, and rejects invalid
   assert.throws(() => parseServiceAccountJson('{"project_id":"only"}'));
 });
 
-test('milestone matching and Vietnam timezone rollover work cleanly', () => {
+test('fixed 1-day-before milestone matching and Vietnam timezone rollover work cleanly', () => {
+  assert.deepEqual(FIXED_REMINDER_DAYS_BEFORE, [1]);
+
   const vnDate = formatDateInTimeZone(new Date('2026-12-23T18:30:00Z'), 'Asia/Ho_Chi_Minh');
   assert.equal(vnDate, '2026-12-24');
+  assert.equal(addDaysToYyyyMmDd(vnDate, 1), '2026-12-25');
+  assert.equal(formatVietnameseDisplayDate('2026-12-25'), '25/12/2026');
   assert.equal(daysUntilTargetDate('2026-12-25', vnDate), 1);
 
+  // Matches exactly 1 day before
   assert.equal(
     findDueReminderMilestone({
       status: 'Planned',
       targetDate: '2026-12-25',
       todayDate: vnDate,
-      reminderDaysBefore: [7, 3, 1],
     }),
     1
   );
 
+  // Does NOT trigger 3 days or 7 days before anymore
+  assert.equal(
+    findDueReminderMilestone({
+      status: 'Planned',
+      targetDate: '2026-12-27',
+      todayDate: vnDate,
+    }),
+    null
+  );
+  assert.equal(
+    findDueReminderMilestone({
+      status: 'Planned',
+      targetDate: '2026-12-31',
+      todayDate: vnDate,
+    }),
+    null
+  );
+
+  // Non-Planned dreams never trigger
   assert.equal(
     findDueReminderMilestone({
       status: 'Wishlist',
       targetDate: '2026-12-25',
       todayDate: vnDate,
-      reminderDaysBefore: [7, 3, 1],
     }),
     null
   );
@@ -108,48 +133,52 @@ test('summarizeItineraryForEmail sorts timed before untimed and caps displayed r
   );
 });
 
-test('buildAgentReminderEmail escapes HTML and includes AI note and itinerary safely', () => {
+test('buildAgentReminderEmail renders festive Christmas HTML, escapes entities, and avoids Georgia font', () => {
   const digest = summarizeItineraryForEmail([
     {
       id: '1',
       title: 'Check-in <Cabin>',
-      date: '2026-12-24',
+      date: '2026-12-25',
       startTime: '14:00',
       endTime: '15:00',
       category: 'Accommodation',
-      locationName: 'Da Lat',
+      locationName: 'Đà Lạt',
       status: 'Planned',
       sortOrder: 0,
     },
   ]);
 
   const prompt = buildGeminiReminderPrompt({
-    dreamTitle: 'Da Lat Winter Trip',
-    dreamDescription: 'Warm scarves & cocoa',
-    targetDate: '2026-12-24',
-    daysBefore: 3,
+    dreamTitle: 'Đón Giáng Sinh ở Đà Lạt',
+    dreamDescription: 'Áo len ấm & cacao nóng',
+    targetDate: '2026-12-25',
+    daysBefore: 1,
     partnerNames: ['Minh', 'Linh'],
     digest,
   });
   assert.match(prompt, /Minh & Linh/);
+  assert.match(prompt, /25\/12\/2026/);
   assert.match(prompt, /Check-in <Cabin>/);
 
   const email = buildAgentReminderEmail({
-    dreamTitle: 'Da Lat <Trip>',
-    dreamDescription: 'Hot cocoa',
-    targetDate: '2026-12-24',
-    daysBefore: 3,
+    dreamTitle: 'Đón Giáng Sinh <Đà Lạt>',
+    dreamDescription: 'Cacao nóng & khăn len ấm',
+    targetDate: '2026-12-25',
+    daysBefore: 1,
     partnerNames: ['Minh', 'Linh'],
     digest,
-    aiNote: 'Nhớ mang áo ấm & <khăn len> nhé!\nChúc hai bạn vui vẻ.',
+    aiNote: 'Nhớ mang áo ấm & <khăn len> nhé!\nChúc hai bạn Giáng Sinh thật vui.',
     appUrl: 'https://example.com',
   });
 
-  assert.match(email.subject, /Còn 3 ngày nữa/);
-  assert.equal(email.html.includes('<Trip>'), false);
-  assert.equal(email.html.includes('&lt;Trip&gt;'), true);
+  assert.match(email.subject, /Ngày mai đến hẹn rồi/);
+  assert.equal(email.html.includes('Georgia'), false);
+  assert.equal(email.html.includes('25/12/2026'), true);
+  assert.equal(email.html.includes('<Đà Lạt>'), false);
+  assert.equal(email.html.includes('&lt;Đà Lạt&gt;'), true);
   assert.equal(email.html.includes('&lt;khăn len&gt;'), true);
   assert.equal(email.html.includes('<br />'), true);
   assert.equal(email.html.includes('Check-in &lt;Cabin&gt;'), true);
   assert.equal(email.html.includes('https://example.com'), true);
+  assert.equal(email.html.includes('gửi trước chuyến đi 1 ngày'), true);
 });

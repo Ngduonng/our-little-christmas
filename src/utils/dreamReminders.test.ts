@@ -8,7 +8,9 @@ import {
   daysUntilTargetDate,
   escapeHtml,
   findDueReminderMilestone,
+  FIXED_REMINDER_DAYS_BEFORE,
   formatDateInTimeZone,
+  formatVietnameseDisplayDate,
   isValidReminderEmailOrEmpty,
   normalizeReminderDays,
   validateReminderSettingsInput,
@@ -25,31 +27,50 @@ test('daysUntilTargetDate computes pure calendar difference without timezone dri
 });
 
 test('formatDateInTimeZone respects Asia/Ho_Chi_Minh UTC+7 rollover', () => {
-  // 2026-12-23 18:00 UTC is 2026-12-24 01:00 in Ho Chi Minh City
   const utcEvening = new Date('2026-12-23T18:00:00Z');
   assert.equal(formatDateInTimeZone(utcEvening, 'Asia/Ho_Chi_Minh'), '2026-12-24');
   assert.equal(formatDateInTimeZone(utcEvening, 'UTC'), '2026-12-23');
+  assert.equal(formatVietnameseDisplayDate('2026-12-24'), '24/12/2026');
 });
 
-test('findDueReminderMilestone matches only Planned dreams on configured unsent days', () => {
+test('findDueReminderMilestone triggers strictly 1 day before for unsent Planned dreams', () => {
+  assert.deepEqual(FIXED_REMINDER_DAYS_BEFORE, [1]);
+
+  // 1 day before -> triggers
   assert.equal(
     findDueReminderMilestone({
       status: 'Planned',
       targetDate: '2026-12-24',
-      todayDate: '2026-12-21',
-      reminderDaysBefore: [7, 3, 1],
+      todayDate: '2026-12-23',
     }),
-    3
+    1
   );
 
-  // Already sent for 3d milestone -> skip
+  // 3 days or 7 days before -> does NOT trigger
   assert.equal(
     findDueReminderMilestone({
       status: 'Planned',
       targetDate: '2026-12-24',
       todayDate: '2026-12-21',
-      reminderDaysBefore: [7, 3, 1],
-      alreadySentDays: [3],
+    }),
+    null
+  );
+  assert.equal(
+    findDueReminderMilestone({
+      status: 'Planned',
+      targetDate: '2026-12-24',
+      todayDate: '2026-12-17',
+    }),
+    null
+  );
+
+  // Already sent for 1d milestone -> skip
+  assert.equal(
+    findDueReminderMilestone({
+      status: 'Planned',
+      targetDate: '2026-12-24',
+      todayDate: '2026-12-23',
+      alreadySentDays: [1],
     }),
     null
   );
@@ -59,8 +80,7 @@ test('findDueReminderMilestone matches only Planned dreams on configured unsent 
     findDueReminderMilestone({
       status: 'Wishlist',
       targetDate: '2026-12-24',
-      todayDate: '2026-12-21',
-      reminderDaysBefore: [7, 3, 1],
+      todayDate: '2026-12-23',
     }),
     null
   );
@@ -68,8 +88,7 @@ test('findDueReminderMilestone matches only Planned dreams on configured unsent 
     findDueReminderMilestone({
       status: 'Completed',
       targetDate: '2026-12-24',
-      todayDate: '2026-12-24',
-      reminderDaysBefore: [7, 3, 1, 0],
+      todayDate: '2026-12-23',
     }),
     null
   );
@@ -80,27 +99,26 @@ test('findDueReminderMilestone matches only Planned dreams on configured unsent 
       status: 'Planned',
       targetDate: '2026-12-10',
       todayDate: '2026-12-20',
-      reminderDaysBefore: [7, 3, 1, 0],
     }),
     null
   );
 });
 
 test('buildReminderLogId produces deterministic safe IDs per dream, targetDate, and milestone', () => {
-  assert.equal(buildReminderLogId('dream_123', '2026-12-24', 3), 'dream_123_2026-12-24_3d');
+  assert.equal(buildReminderLogId('dream_123', '2026-12-24', 1), 'dream_123_2026-12-24_1d');
   assert.notEqual(
-    buildReminderLogId('dream_123', '2026-12-24', 3),
-    buildReminderLogId('dream_123', '2026-12-25', 3)
+    buildReminderLogId('dream_123', '2026-12-24', 1),
+    buildReminderLogId('dream_123', '2026-12-25', 1)
   );
 });
 
-test('normalizeReminderDays deduplicates, bounds, and sorts descending', () => {
+test('normalizeReminderDays defaults to [1] and sanitizes arrays', () => {
   assert.deepEqual(normalizeReminderDays([1, 7, 3, 3, -2, 99, 'bad', 0]), [7, 3, 1, 0]);
-  assert.deepEqual(normalizeReminderDays(undefined), [7, 3, 1]);
+  assert.deepEqual(normalizeReminderDays(undefined), [1]);
   assert.deepEqual(normalizeReminderDays([]), []);
 });
 
-test('validateReminderSettingsInput and email validator guard against bad input', () => {
+test('validateReminderSettingsInput validates email without requiring day selection', () => {
   assert.equal(isValidReminderEmailOrEmpty(''), true);
   assert.equal(isValidReminderEmailOrEmpty('love@example.com'), true);
   assert.equal(isValidReminderEmailOrEmpty('not-an-email'), false);
@@ -109,7 +127,6 @@ test('validateReminderSettingsInput and email validator guard against bad input'
     validateReminderSettingsInput({
       reminderEmail: 'dn7898471@gmail.com',
       dreamRemindersEnabled: true,
-      reminderDaysBefore: [7, 3, 1],
     }),
     {}
   );
@@ -117,37 +134,30 @@ test('validateReminderSettingsInput and email validator guard against bad input'
   const missingEmail = validateReminderSettingsInput({
     reminderEmail: '',
     dreamRemindersEnabled: true,
-    reminderDaysBefore: [7],
   });
   assert.ok(missingEmail.reminderEmail);
-
-  const missingDays = validateReminderSettingsInput({
-    reminderEmail: 'a@b.com',
-    dreamRemindersEnabled: true,
-    reminderDaysBefore: [],
-  });
-  assert.ok(missingDays.reminderDaysBefore);
 
   assert.deepEqual(
     validateReminderSettingsInput({
       reminderEmail: '',
       dreamRemindersEnabled: false,
-      reminderDaysBefore: [],
     }),
     {}
   );
 });
 
-test('buildDreamReminderEmail escapes HTML entities safely in title and description', () => {
+test('buildDreamReminderEmail uses festive Christmas styling and escapes HTML safely', () => {
   assert.equal(escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
   const email = buildDreamReminderEmail({
-    dreamTitle: 'Da Lat <Winter>',
+    dreamTitle: 'Đà Lạt <Winter>',
     dreamDescription: 'Hot cocoa & "Polaroids"',
     targetDate: '2026-12-24',
-    daysBefore: 3,
+    daysBefore: 1,
     appUrl: 'https://example.com',
   });
-  assert.equal(email.subject, 'Reminder (in 3 days): Da Lat <Winter>');
+  assert.match(email.subject, /Ngày mai đến hẹn rồi/);
+  assert.equal(email.html.includes('Georgia'), false);
+  assert.equal(email.html.includes('24/12/2026'), true);
   assert.equal(email.html.includes('<Winter>'), false);
   assert.equal(email.html.includes('&lt;Winter&gt;'), true);
   assert.equal(email.html.includes('https://example.com'), true);

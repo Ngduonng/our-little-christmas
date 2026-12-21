@@ -3,14 +3,15 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, type DocumentData } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
 import {
+  addDaysToYyyyMmDd,
   buildAgentReminderEmail,
   buildGeminiReminderPrompt,
   buildReminderLogId,
   DEFAULT_TIME_ZONE,
   findDueReminderMilestone,
+  FIXED_REMINDER_DAYS_BEFORE,
   formatDateInTimeZone,
   isValidReminderEmail,
-  normalizeReminderDays,
   parseServiceAccountJson,
   summarizeItineraryForEmail,
   type ActivityDigestItem,
@@ -147,25 +148,37 @@ async function main() {
     if (!isValidReminderEmail(testRecipient)) {
       throw new Error(`TEST_RECIPIENT_EMAIL is invalid: "${testRecipient}"`);
     }
+    const tomorrowDate = addDaysToYyyyMmDd(todayDate, 1);
     const sampleDigest = summarizeItineraryForEmail([
       {
         id: 'sample-1',
-        title: 'Kiểm tra kết nối gửi email tự động',
-        date: todayDate,
+        title: 'Thưởng thức cacao nóng & chuẩn bị hành lý',
+        date: tomorrowDate,
         startTime: '08:00',
-        endTime: '08:30',
-        category: 'Other',
+        endTime: '09:00',
+        category: 'Food',
         locationName: 'Our Little Christmas Wishbook',
         status: 'Done',
         sortOrder: 0,
+      },
+      {
+        id: 'sample-2',
+        title: 'Dạo phố ngắm đèn Giáng Sinh & chụp ảnh kỷ niệm',
+        date: tomorrowDate,
+        startTime: '18:30',
+        endTime: '20:30',
+        category: 'Attraction',
+        locationName: 'Quảng trường Giáng Sinh',
+        status: 'Planned',
+        sortOrder: 1,
       },
     ]);
     const aiNote = await generateWarmAiNote(
       buildGeminiReminderPrompt({
         dreamTitle: 'Test kết nối Reminder Agent',
-        dreamDescription: 'Thử gửi email nhắc lịch tự động bằng GitHub Actions.',
-        targetDate: todayDate,
-        daysBefore: 3,
+        dreamDescription: 'Thư thử nghiệm xác nhận kết nối gửi email nhắc lịch tự động trước chuyến đi 1 ngày.',
+        targetDate: tomorrowDate,
+        daysBefore: 1,
         partnerNames: ['Him', 'Her'],
         digest: sampleDigest,
       })
@@ -173,9 +186,9 @@ async function main() {
     const email = buildAgentReminderEmail({
       dreamTitle: 'Test kết nối Reminder Agent',
       dreamDescription:
-        'Chúc mừng! Agent nhắc lịch tự động của Our Little Christmas Wishbook đã kết nối thành công.',
-      targetDate: todayDate,
-      daysBefore: 3,
+        'Chúc mừng! Agent nhắc lịch Giáng Sinh của Our Little Christmas Wishbook đã kết nối thành công. Từ nay hệ thống sẽ tự động gửi thư nhắc tới hai bạn trước mỗi chuyến đi đúng 1 ngày.',
+      targetDate: tomorrowDate,
+      daysBefore: 1,
       partnerNames: ['Him', 'Her'],
       digest: sampleDigest,
       aiNote,
@@ -235,14 +248,12 @@ async function main() {
     const couple = await getCouple(coupleId);
     if (!couple) continue;
 
-    const reminderDaysBefore = normalizeReminderDays(couple.reminderDaysBefore);
-    if (reminderDaysBefore.length === 0) continue;
-
+    // Always remind strictly 1 day before the Planned dream's target date
     const daysBefore = findDueReminderMilestone({
       status: String(dream.status ?? ''),
       targetDate,
       todayDate,
-      reminderDaysBefore,
+      reminderDaysBefore: FIXED_REMINDER_DAYS_BEFORE,
     });
     if (daysBefore === null) continue;
 

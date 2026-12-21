@@ -22,9 +22,7 @@ import {
 } from '../lib/firestoreService';
 import type { Couple, Invitation, PartnerLabel, UserProfile } from '../types/models';
 import {
-  DEFAULT_REMINDER_DAYS_BEFORE,
-  normalizeReminderDays,
-  REMINDER_DAY_OPTIONS,
+  FIXED_REMINDER_DAYS_BEFORE,
   validateReminderSettingsInput,
 } from '../utils/dreamReminders';
 import { canLeaveCoupleSpace, validateProfileInput } from '../utils/wishbook';
@@ -73,19 +71,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmLeaveSpace, setConfirmLeaveSpace] = useState(false);
   const [leavingSpace, setLeavingSpace] = useState(false);
 
-  // Dream email reminders
+  // Dream email reminders (automatically sent 1 day before each Planned dream)
   const [reminderEmail, setReminderEmail] = useState(
     currentUserProfile.reminderEmail || userEmail || ''
   );
   const [dreamRemindersEnabled, setDreamRemindersEnabled] = useState(
     Boolean(currentUserProfile.dreamRemindersEnabled)
   );
-  const [reminderDaysBefore, setReminderDaysBefore] = useState<number[]>(
-    couple.reminderDaysBefore ? normalizeReminderDays(couple.reminderDaysBefore) : [...DEFAULT_REMINDER_DAYS_BEFORE]
-  );
   const [reminderErrors, setReminderErrors] = useState<{
     reminderEmail?: string;
-    reminderDaysBefore?: string;
   }>({});
   const [savingReminders, setSavingReminders] = useState(false);
 
@@ -99,12 +93,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setReminderEmail(currentUserProfile.reminderEmail || userEmail || '');
     setDreamRemindersEnabled(Boolean(currentUserProfile.dreamRemindersEnabled));
   }, [currentUserProfile, userEmail]);
-
-  useEffect(() => {
-    if (couple.reminderDaysBefore) {
-      setReminderDaysBefore(normalizeReminderDays(couple.reminderDaysBefore));
-    }
-  }, [couple.reminderDaysBefore]);
 
   useEffect(() => {
     let active = true;
@@ -158,22 +146,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const toggleReminderDay = (day: number) => {
-    setReminderDaysBefore((prev) => {
-      const next = prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day];
-      return next.sort((a, b) => b - a);
-    });
-    if (reminderErrors.reminderDaysBefore) {
-      setReminderErrors((prev) => ({ ...prev, reminderDaysBefore: undefined }));
-    }
-  };
-
   const handleSaveReminders = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs = validateReminderSettingsInput({
       reminderEmail,
       dreamRemindersEnabled,
-      reminderDaysBefore,
     });
     setReminderErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -185,7 +162,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         coupleId: couple.id,
         reminderEmail,
         dreamRemindersEnabled,
-        reminderDaysBefore,
+        reminderDaysBefore: [...FIXED_REMINDER_DAYS_BEFORE],
       });
       showToast(
         dreamRemindersEnabled
@@ -316,7 +293,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Planned Dream Email Reminders
             </h2>
             <p className="mt-1 text-sm text-[#49635A]">
-              Automatically send emails to both partners before a Planned dream’s target date.
+              Automatically send a festive reminder email to both partners <strong className="font-semibold text-[#173D32]">1 day before</strong> each Planned dream’s target date.
             </p>
           </div>
         </div>
@@ -402,39 +379,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div>
-            <p className="text-xs font-semibold text-[#173D32]">
-              When to remind (shared for both partners)
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {REMINDER_DAY_OPTIONS.map((opt) => {
-                const active = reminderDaysBefore.includes(opt.days);
-                return (
-                  <button
-                    key={opt.days}
-                    type="button"
-                    onClick={() => toggleReminderDay(opt.days)}
-                    aria-pressed={active}
-                    className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'border-[#173D32] bg-[#173D32] text-[#F8F0DF]'
-                        : 'border-[#173D32]/15 bg-white text-[#173D32] hover:bg-[#F8F0DF]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            {reminderErrors.reminderDaysBefore ? (
-              <p className="mt-1.5 text-xs text-[#8B2838]">{reminderErrors.reminderDaysBefore}</p>
-            ) : null}
-          </div>
-
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <p className="text-xs text-[#49635A]">
-              Only <strong className="font-semibold text-[#173D32]">Planned</strong> dreams with a
-              target date trigger reminders. Each milestone sends at most once.
+              Sent automatically at <strong className="font-semibold text-[#173D32]">08:00 GMT+7</strong>, 1 day before each{' '}
+              <strong className="font-semibold text-[#173D32]">Planned</strong> dream with a target date (once per dream).
             </p>
             <button
               type="submit"

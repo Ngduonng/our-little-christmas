@@ -9,9 +9,9 @@ import {
   buildReminderLogId,
   DEFAULT_TIME_ZONE,
   findDueReminderMilestone,
+  FIXED_REMINDER_DAYS_BEFORE,
   formatDateInTimeZone,
   isValidReminderEmail,
-  normalizeReminderDays,
 } from './reminderLogic';
 
 initializeApp();
@@ -131,14 +131,11 @@ export const sendPlannedDreamReminders = onSchedule(
       const couple = await getCouple(coupleId);
       if (!couple) continue;
 
-      const reminderDaysBefore = normalizeReminderDays(couple.reminderDaysBefore);
-      if (reminderDaysBefore.length === 0) continue;
-
       const daysBefore = findDueReminderMilestone({
         status: String(dream.status ?? ''),
         targetDate,
         todayDate,
-        reminderDaysBefore,
+        reminderDaysBefore: FIXED_REMINDER_DAYS_BEFORE,
       });
       if (daysBefore === null) continue;
 
@@ -254,11 +251,11 @@ export const sendTestDreamReminder = onCall(
     const toEmail = profile.reminderEmail.trim().toLowerCase();
     const todayDate = formatDateInTimeZone(new Date(), DEFAULT_TIME_ZONE);
     const emailPayload = buildDreamReminderEmail({
-      dreamTitle: 'Test Reminder — Our Little Christmas',
+      dreamTitle: 'Test kết nối Reminder — Our Little Christmas',
       dreamDescription:
-        'Your automatic Planned Dream email reminders are working! Both partners will receive emails on the days you chose in Settings.',
+        'Chúc mừng! Email nhắc lịch Giáng Sinh tự động đã hoạt động. Hệ thống sẽ tự động gửi thư cho hai bạn trước mỗi chuyến đi đúng 1 ngày.',
       targetDate: todayDate,
-      daysBefore: 3,
+      daysBefore: 1,
       appUrl: wishbookAppUrl.value(),
     });
 
